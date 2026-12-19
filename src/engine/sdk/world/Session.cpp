@@ -4,25 +4,32 @@
 #include "engine/sdk/Layout.hpp"
 #include "engine/sdk/actor/Local.hpp"
 
-#include <atomic>
 #include <chrono>
+#include <mutex>
 
 namespace cortisol::engine::sdk::world {
 namespace {
 
 using Clock = std::chrono::steady_clock;
 
-std::atomic<Clock::rep> server_ticked_at{0};
+std::mutex tick_mutex;
+std::uintptr_t tick_player = 0;
+Clock::time_point server_ticked_at;
+
+bool recently_ticked(std::uintptr_t player) {
+    std::lock_guard lock(tick_mutex);
+    return tick_player == player && Clock::now() - server_ticked_at < std::chrono::seconds(1);
+}
 
 template <typename T>
-bool read(std::uintptr_t address, T& value) {
-    return address != 0 && memory::read(address, &value, sizeof(value));
+bool read_field(std::uintptr_t base, std::uintptr_t offset, T& value) {
+    return base != 0 && memory::read(base + offset, &value, sizeof(value));
 }
 
 std::uintptr_t client_of(std::uintptr_t local_player) {
     std::uintptr_t client = actor::local_client();
     if (client == 0 && layout::Block::LocalPlayerClient != 0) {
-        read(local_player + layout::Block::LocalPlayerClient, client);
+        read_field(local_player, layout::Block::LocalPlayerClient, client);
     }
     return client;
 }
@@ -30,36 +37,39 @@ std::uintptr_t client_of(std::uintptr_t local_player) {
 }
 
 void note_local_server_tick() {
-    server_ticked_at = Clock::now().time_since_epoch().count();
+    const std::uintptr_t player = actor::local_player();
+    std::lock_guard lock(tick_mutex);
+    tick_player = player;
+    server_ticked_at = Clock::now();
 }
 
 WorldKind world_kind(std::uintptr_t local_player) {
     if (local_player == 0) {
         return WorldKind::none;
     }
-    const auto since_tick = Clock::now().time_since_epoch() - Clock::duration(server_ticked_at.load());
-    if (since_tick < std::chrono::seconds(1)) {
-        return WorldKind::local;
-    }
     std::uintptr_t game = 0;
     std::uintptr_t multiplayer = 0;
     std::uint8_t hosting = 0;
-    if (!read(client_of(local_player) + layout::Session::Game, game) ||
-        !read(game + layout::Session::Multiplayer, multiplayer) ||
-        !read(multiplayer + layout::Session::Hosting, hosting)) {
-        return WorldKind::none;
+    if (!read_field(client_of(local_player), layout::Session::Game, game) ||
+        !read_field(game, layout::Session::Multiplayer, multiplayer) ||
+        !read_field(multiplayer, layout::Session::Hosting, hosting)) {
+        return recently_ticked(local_player) ? WorldKind::local : WorldKind::none;
     }
-    if ((hosting & 1) != 0) {
+    if (hosting != 0) {
         return WorldKind::local;
     }
     std::uintptr_t realm = 0;
     std::int32_t realm_id = 0;
-    // the game reads this under the session's mutex; a racy int read only risks one stale answer
-    if (read(multiplayer + layout::Session::RealmSession, realm) && read(realm + layout::Session::RealmId, realm_id) &&
-        realm_id != 0) {
+    // The game reads the ID under its session mutex. Treat an unavailable read as indeterminate.
+    const bool realm_known = read_field(multiplayer, layout::Session::RealmSession, realm) &&
+        read_field(realm, layout::Session::RealmId, realm_id);
+    if (realm_known && realm_id != 0) {
         return WorldKind::realm;
     }
-    return WorldKind::server;
+    if (recently_ticked(local_player)) {
+        return WorldKind::local;
+    }
+    return realm_known ? WorldKind::server : WorldKind::none;
 }
 
 bool RemoteSessionCheck::confirmed(std::uintptr_t player) {

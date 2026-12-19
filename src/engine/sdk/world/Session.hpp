@@ -12,7 +12,7 @@ enum class WorldKind : std::uint8_t {
     server,
 };
 
-// where the local player is playing; none outside a world
+// none when there is no local player or the session cannot be determined
 [[nodiscard]] WorldKind world_kind(std::uintptr_t local_player);
 // the integrated server's tick reports in here, a local world even when the game does not count itself as hosting
 void note_local_server_tick();

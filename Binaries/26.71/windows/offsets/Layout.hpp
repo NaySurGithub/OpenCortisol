@@ -95,15 +95,12 @@ namespace cortisol::layout {
     // 26.52, verified live: ClientInstance + 0x1A8 -> + 0x1440 holds the frame's view (rotation only, +0x388) and
     // projection (+0x408), both glm 4x4. ClientInstance + 0x1C0 -> + 0x468 holds the interpolated camera origin
     // (+0x660) and the live projection (+0xF58) whose x/y scale follows fov changes like sprinting
-    // 26.52: what the game's own "vanilla.worldPlayersList" model reads for isLocalPlayerHosting / isInRealm
-    // (windows writer 0x636CC61, ios 0x103A2154C). ClientInstance -> MinecraftGame -> Social::MultiplayerServiceManager
+    // Windows 26.71: the native session check reads Hosting, then locks RealmSession and checks RealmId.
     namespace Session {
         inline constexpr std::uintptr_t Game = 0x1D0;
         inline constexpr std::uintptr_t Multiplayer = 0x1688;
-        // byte, set while this game hosts the world it is in
-        inline constexpr std::uintptr_t Hosting = 0x148;
-        // object behind a mutex; its int below is non-zero while joined to a realm
-        inline constexpr std::uintptr_t RealmSession = 0x58;
+        inline constexpr std::uintptr_t Hosting = 0x198;
+        inline constexpr std::uintptr_t RealmSession = 0x68;
         inline constexpr std::uintptr_t RealmId = 0x58;
     } // namespace Session
 
