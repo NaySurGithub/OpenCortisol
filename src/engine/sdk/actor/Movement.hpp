@@ -1,0 +1,19 @@
+#pragma once
+
+#include <cstdint>
+
+namespace cortisol::engine::sdk::actor {
+
+// game type creative (1 in the actor's game type)
+[[nodiscard]] bool is_creative(std::uintptr_t player);
+// flying with the creative/ability flight, as our own movement packets last reported it
+[[nodiscard]] bool is_flying();
+void note_flying(bool flying);
+// feet or eyes inside water or lava
+[[nodiscard]] bool in_liquid(std::uintptr_t player);
+// blocks fallen since last on the ground, 0 when unreadable
+[[nodiscard]] float fall_distance(std::uintptr_t actor);
+// drops this tick's walking input (WASD and the stick), jump and sneak stay
+void clear_walk_input(std::uintptr_t player);
+
+}
