@@ -168,8 +168,8 @@ namespace cortisol::layout {
     } // namespace MoveActor
 
     namespace AddPlayer {
-        // The 26.70 AddPlayer dispatcher forwards to this client-handler slot.
-        inline constexpr std::uintptr_t HandlerSlot = 0x780;
+        // The 26.71 AddPlayer dispatcher forwards to this client-handler slot.
+        inline constexpr std::uintptr_t HandlerSlot = 0x790;
         inline constexpr std::uintptr_t Uuid = 0x30;
         inline constexpr std::uintptr_t Name = 0x40;
         inline constexpr std::uintptr_t RuntimeId = 0x60;
@@ -180,7 +180,7 @@ namespace cortisol::layout {
         // the unique id inside the packet's abilities data, the one the handler adds the player under
         inline constexpr std::uintptr_t UniqueId = 0x160;
         // RemoveActorPacket: handler slot and its unique id field
-        inline constexpr std::uintptr_t RemoveHandlerSlot = 0x720;
+        inline constexpr std::uintptr_t RemoveHandlerSlot = 0x788;
         inline constexpr std::uintptr_t RemoveUniqueId = 0x30;
     } // namespace AddPlayer
 
@@ -202,7 +202,7 @@ namespace cortisol::layout {
         // createPacket(9) is already a raw message (body type 0, variant 0); only the text needs writing
         inline constexpr std::uintptr_t Message = 0xA8;
         // ClientNetworkHandler::handle(const NetworkIdentifier&, const TextPacket&) on the handler's vtable
-        inline constexpr std::uintptr_t HandlerSlot = 0x760;
+        inline constexpr std::uintptr_t HandlerSlot = 0x7C8;
     } // namespace TextPacket
 
     namespace PlayerList {
