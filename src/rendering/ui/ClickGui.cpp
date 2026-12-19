@@ -121,6 +121,8 @@ struct OverlayFrame {
     bool loaded = false;
     float scroll = 0.0F;
     float scroll_hover = 0.0F;
+    float height = 0.0F;
+    int rendered_frame = -1;
 };
 
 constexpr float kFrameWidth = 110.0F;
@@ -1225,7 +1227,13 @@ void save_overlay_frame(const Base& feature, const OverlayFrame& frame) {
 
 void render_overlay_settings_frame(Base& feature, OverlayFrame& frame) {
     if (frame.position.x == 0.0F && frame.position.y == 0.0F) {
-        frame.position = free_frame_position();
+        if (feature.id() == "visual.arraylist") {
+            constexpr float margin = 4.0F;
+            const float screen_width = ImGui::GetIO().DisplaySize.x / unit();
+            frame.position = {std::max(0.0F, screen_width - kFrameWidth - margin), margin};
+        } else {
+            frame.position = free_frame_position();
+        }
         save_overlay_frame(feature, frame);
     }
 
@@ -1272,6 +1280,8 @@ void render_overlay_settings_frame(Base& feature, OverlayFrame& frame) {
     ImGui::End();
     ImGui::PopID();
     frame_bounds.push_back({frame.position.x, frame.position.y, kFrameWidth, height / unit()});
+    frame.height = height / unit();
+    frame.rendered_frame = ImGui::GetFrameCount();
 }
 
 void render_overlay_settings_frames() {
@@ -3740,6 +3750,18 @@ void render_legit() {
     render_sidecar(origin, end);
     ImGui::End();
 }
+}
+
+ImVec4 overlay_frame_rect(const Base& feature) {
+    auto& frame = overlay_frame(feature);
+    if (frame.position.x == 0.0F && frame.position.y == 0.0F) {
+        return {0.0F, 0.0F, 0.0F, 0.0F};
+    }
+    const bool shown = frame.rendered_frame >= ImGui::GetFrameCount() - 1;
+    // frames live in the menu's units, which on touch are bigger than the hud's, so hand out pixels
+    const float scale = canvas::unit_for(true);
+    return {frame.position.x * scale, frame.position.y * scale, kFrameWidth * scale,
+            shown ? frame.height * scale : 0.0F};
 }
 
 void load_frames() {
