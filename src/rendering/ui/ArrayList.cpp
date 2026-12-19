@@ -139,8 +139,11 @@ void render() {
         const std::string& suffix = suffixes[feature];
         return suffix.empty() ? 0.0F : text_width(Font::regular, text_scale, " " + std::string(suffix_text(suffix)));
     };
+    const auto label_width = [&](const Base* feature) {
+        return text_width(Font::regular, text_scale, feature->name()) + suffix_width(feature);
+    };
     const auto row_width = [&](const Base* feature) {
-        return text_width(Font::regular, text_scale, feature->name()) + suffix_width(feature) + u(7.0F * scale);
+        return label_width(feature) + u(7.0F * scale);
     };
     if (self->sort_alphabetically()) {
         std::sort(listed.begin(), listed.end(), [](const Base* a, const Base* b) {
@@ -160,55 +163,41 @@ void render() {
         : 0.0F;
     // whole pixels so stacked rows share an edge instead of overlapping on a blended seam
     const float row_height = std::round(font_size(text_scale) + u(3.0F * scale));
-    float widest = watermark_width;
+    const float custom_scale = 22.0F / 16.0F * text_scale;
+    const std::string custom_text = self->custom_text();
+    const float custom_width = custom_text.empty() ? 0.0F : text_width(Font::regular, custom_scale, custom_text);
+    float widest = std::max(watermark_width, custom_width);
     for (const Base* feature : listed) {
         widest = std::max(widest, row_width(feature));
     }
-    const float header = self->watermark() ? u(15.0F * scale) : 0.0F;
     const float display_width = ImGui::GetIO().DisplaySize.x;
-    const ImVec4 column = overlay_frame_rect(*self);
-    float frame_left = display_width - u(4.0F) - widest;
-    float frame_right = display_width - u(4.0F);
-    float top = u(4.0F);
-    bool right_anchored = true;
-    if (column.x != 0.0F || column.y != 0.0F) {
-        right_anchored = column.x + column.z * 0.5F >= display_width * 0.5F;
-        frame_left = right_anchored ? column.x + column.z - widest : column.x;
-        frame_right = frame_left + widest;
-        top = column.w > 0.0F ? column.y + column.w + u(4.0F) : column.y;
-    }
+    const float center_x = display_width - u(4.0F) - widest * 0.5F;
 
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
-    float y = std::round(top);
+    float y = std::round(u(4.0F));
 
     if (self->watermark()) {
-        logo(draw, {right_anchored ? frame_right - watermark_width : frame_left, y}, watermark_height);
-        y += header;
+        logo(draw, {center_x - watermark_width * 0.5F, y}, watermark_height);
+        y += u(15.0F * scale);
     }
-    if (const std::string custom = self->custom_text(); !custom.empty()) {
-        const float custom_scale = 22.0F / 16.0F * text_scale;
+    if (!custom_text.empty()) {
         ImU32 custom_color = theme::accent().start;
         if (self->custom_text_colored()) {
             const auto& value = self->custom_text_color();
             custom_color = ImGui::ColorConvertFloat4ToU32({value[0], value[1], value[2], value[3]});
         }
-        const float custom_width = text_width(Font::regular, custom_scale, custom);
-        const float custom_x =
-            right_anchored ? frame_right - custom_width - u(2.0F * scale) : frame_left + u(2.0F * scale);
+        const float custom_x = center_x - custom_width * 0.5F;
         if (self->shadow()) {
             text(draw, Font::regular, custom_scale, {custom_x + u(1.0F * scale), y + u(1.0F * scale)},
-                 theme::rgb(0, 0, 0, 170), custom);
+                 theme::rgb(0, 0, 0, 170), custom_text);
         }
-        text(draw, Font::regular, custom_scale, {custom_x, y}, custom_color, custom);
+        text(draw, Font::regular, custom_scale, {custom_x, y}, custom_color, custom_text);
         y += font_size(custom_scale) + u(4.0F * scale);
     }
     if (listed.empty()) {
         return;
     }
 
-    // the reference only rounds this list with its smooth font, which is never offered for 26.x (no version
-    // constraint registered), so the radius is always 0 and every corner is square
-    const float radius = 0.0F;
     const float bar = u(1.5F * scale);
     const ImU32 background = theme::rgb(20, 20, 20, 160);
     const ImU32 shadow = theme::rgb(0, 0, 0, self->background() ? 80 : 170);
@@ -226,33 +215,9 @@ void render() {
                                                           theme::accent().end);
         }
     };
-    const ImDrawFlags outer_top = right_anchored ? ImDrawFlags_RoundCornersTopLeft : ImDrawFlags_RoundCornersTopRight;
-    const ImDrawFlags outer_bottom =
-        right_anchored ? ImDrawFlags_RoundCornersBottomLeft : ImDrawFlags_RoundCornersBottomRight;
-    const ImDrawFlags edge_top = right_anchored ? ImDrawFlags_RoundCornersTopRight : ImDrawFlags_RoundCornersTopLeft;
-    const ImDrawFlags edge_bottom =
-        right_anchored ? ImDrawFlags_RoundCornersBottomRight : ImDrawFlags_RoundCornersBottomLeft;
-
-    // a row that is only a hair wider than the next takes its width, and one that is wider by less than a corner
-    // radius gets pushed out to a full radius, so every step in the outline has room for its rounded corner
-    std::vector<float> widths(listed.size());
-    for (std::size_t index = 0; index < listed.size(); ++index) {
-        widths[index] = row_width(listed[index]);
-    }
-    for (std::size_t index = 0; index + 1 < listed.size(); ++index) {
-        const float next = widths[index + 1];
-        const float step = widths[index] - next;
-        if (std::abs(step) < radius) {
-            widths[index] = next;
-        }
-        if (next < widths[index] && step < radius) {
-            widths[index] += radius - step;
-        }
-    }
-
-    for (std::size_t index = 0; index < listed.size(); ++index) {
-        const Base* feature = listed[index];
-        const float width = widths[index];
+    const bool can_click = menu_open && self->click_disable() && !ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow);
+    for (const Base* feature : listed) {
+        const float width = row_width(feature);
         const float progress = rows[feature].progress;
         const bool disabled = is_clicked_off(feature);
         ImU32 solid = self->color_mode() == ColorMode::custom ? custom_color
@@ -261,34 +226,12 @@ void render() {
         if (disabled) {
             solid = theme::rgb(20, 20, 20, 100);
         }
-        const bool first = index == 0;
-        const bool last = index + 1 == listed.size();
-        const float previous = first ? 0.0F : widths[index - 1];
-        const float next = last ? 0.0F : widths[index + 1];
-
         const float slide = width * (1.0F - progress);
-        const float x = std::round(right_anchored ? frame_right - width + slide : frame_left - slide);
+        const float x = std::round(center_x - width * 0.5F + slide);
         const ImVec2 min(x, y);
         const ImVec2 max(x + width, y + row_height);
 
-        ImDrawFlags corners = 0;
-        if (first || previous < width) {
-            corners |= outer_top;
-        }
-        if (last || next < width) {
-            corners |= outer_bottom;
-        }
-        if (first) {
-            corners |= edge_top;
-        }
-        if (last) {
-            corners |= edge_bottom;
-        }
-        if (corners == 0) {
-            corners = ImDrawFlags_RoundCornersNone;
-        }
-
-        if (menu_open && self->click_disable() && ImGui::IsMouseHoveringRect(min, max)) {
+        if (can_click && ImGui::IsMouseHoveringRect(min, max)) {
             solid = theme::lerp(solid, theme::white, 0.2F);
             if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
                 auto* target = const_cast<Base*>(feature);
@@ -304,27 +247,16 @@ void render() {
             // no antialiased fringe: it would double up where two rows meet and split the column into strips
             const ImDrawListFlags flags = draw->Flags;
             draw->Flags &= ~ImDrawListFlags_AntiAliasedFill;
-            draw->AddRectFilled(min, max, background, radius, corners);
+            draw->AddRectFilled(min, max, background);
             draw->Flags = flags;
         }
-        ImDrawFlags bar_corners = ImDrawFlags_RoundCornersNone;
-        if (first) {
-            bar_corners = edge_top;
-        }
-        if (last) {
-            bar_corners = first ? (edge_top | edge_bottom) : edge_bottom;
-        }
         const int bar_start = draw->VtxBuffer.Size;
-        if (right_anchored) {
-            draw->AddRectFilled({max.x - bar, min.y}, max, solid, radius, bar_corners);
-        } else {
-            draw->AddRectFilled(min, {min.x + bar, max.y}, solid, radius, bar_corners);
-        }
+        draw->AddRectFilled({max.x - bar, min.y}, max, solid);
         if (!disabled) {
             shade(bar_start);
         }
 
-        const float text_x = right_anchored ? min.x + u(3.5F * scale) : min.x + bar + u(2.0F * scale);
+        const float text_x = min.x + (width - label_width(feature)) * 0.5F;
         const float mid = (min.y + max.y) * 0.5F;
         if (self->shadow()) {
             text_mid(draw, Font::regular, text_scale, text_x + u(1.0F * scale), mid + u(1.0F * scale), shadow,
