@@ -252,8 +252,7 @@ void strike(const InfiniteAura& aura, std::uintptr_t player, const targeting::Ta
     rebased = true;
 }
 
-// before a movement packet is written: once rebased, its tick carries on from the server's (unless Lifeboat already
-// zeroed it, which wins like in the reference)
+// once rebased, keep the movement tick aligned with the server's
 void on_write(std::uintptr_t packet) {
     std::lock_guard lock(state_mutex);
     rebased_packet = 0;

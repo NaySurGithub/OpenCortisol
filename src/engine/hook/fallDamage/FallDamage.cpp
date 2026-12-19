@@ -26,7 +26,7 @@ bool spare(void* actor) {
     const auto* nofall = manager.find<NoFall>();
     const auto* disabler = manager.find<Disabler>();
     const bool wanted = (nofall != nullptr && nofall->is_enabled() && !nofall->anti_cheat()) ||
-        (disabler != nullptr && disabler->is_enabled() && disabler->singleplayer());
+        (disabler != nullptr && disabler->is_enabled());
     return wanted && sdk::entity::has_component(reinterpret_cast<std::uintptr_t>(actor), kPlayer);
 }
 
