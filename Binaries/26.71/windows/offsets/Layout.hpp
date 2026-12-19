@@ -191,9 +191,9 @@ namespace cortisol::layout {
     } // namespace AttributeInstance
 
     namespace LevelEvent {
-        // LevelEventPacket on the captured client handler: event id, then position {x, y, z}; SimTimeScale (3007)
-        // reads its scale from position x
-        inline constexpr std::uintptr_t HandlerSlot = 0x6C8;
+        // Windows 26.71: the native LevelEvent dispatcher forwards to this client handler slot.
+        // SimTimeScale (3007) reads its scale from position x.
+        inline constexpr std::uintptr_t HandlerSlot = 0x730;
         inline constexpr std::uintptr_t EventId = 0x30;
         inline constexpr std::uintptr_t Position = 0x34;
     } // namespace LevelEvent
