@@ -94,6 +94,10 @@ bool spawn_fake_player(std::string_view name, const std::array<float, 3>& feet, 
         !entity::write_bytes(packet + layout::AddPlayer::UniqueId, &id, sizeof(id)) || !dispatch(handler, shared)) {
         return false;
     }
+    std::uint8_t handled = 0;
+    if (!entity::read_byte(packet + layout::AddPlayer::Handled, handled) || handled != 1) {
+        return false;
+    }
     spawned_id = id;
     spawned_owner = actor::local_player();
     return true;

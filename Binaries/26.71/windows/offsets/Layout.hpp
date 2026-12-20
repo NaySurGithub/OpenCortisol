@@ -170,6 +170,8 @@ namespace cortisol::layout {
     namespace AddPlayer {
         // The 26.71 AddPlayer dispatcher forwards to this client-handler slot.
         inline constexpr std::uintptr_t HandlerSlot = 0x790;
+        // The native handler sets this byte after adding the actor.
+        inline constexpr std::uintptr_t Handled = 0x11;
         inline constexpr std::uintptr_t Uuid = 0x30;
         inline constexpr std::uintptr_t Name = 0x40;
         inline constexpr std::uintptr_t RuntimeId = 0x60;

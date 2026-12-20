@@ -8,6 +8,7 @@
 #include "engine/sdk/Layout.hpp"
 #include "engine/sdk/Offsets.hpp"
 #include "engine/sdk/actor/Local.hpp"
+#include "engine/sdk/network/Handler.hpp"
 
 #include <safetyhook.hpp>
 
@@ -28,6 +29,7 @@ constexpr std::uintptr_t kCallback = layout::Incoming::Callback;
 constexpr std::uintptr_t kPacket = layout::Incoming::Packet;
 constexpr std::uintptr_t kControl = layout::Incoming::Control;
 constexpr std::size_t kIdentifierSize = 0xB0;
+constexpr int kSetTime = 0x0A;
 // msvc _Ref_count_base: uses at +8, weaks at +0xC, vtable [0] destroys the object, [1] deletes the block
 constexpr std::uintptr_t kUses = 0x8;
 constexpr std::uintptr_t kWeaks = 0xC;
@@ -106,8 +108,7 @@ int packet_id(std::uintptr_t packet) {
 }
 
 // every policy sees every packet, so one holding doesn't hide packets from the others
-bool any_holds(std::uintptr_t packet) {
-    const int id = packet_id(packet);
+bool any_holds(int id, std::uintptr_t packet) {
     bool hold = false;
     for (auto& slot : policies) {
         if (const Policy policy = slot.load(std::memory_order_acquire); policy != nullptr && policy(id, packet)) {
@@ -117,8 +118,7 @@ bool any_holds(std::uintptr_t packet) {
     return hold;
 }
 
-Delay timed_delay(std::uintptr_t packet) {
-    const int id = packet_id(packet);
+Delay timed_delay(int id, std::uintptr_t packet) {
     Delay combined;
     for (auto& slot : timed_policies) {
         const TimedPolicy policy = slot.load(std::memory_order_acquire);
@@ -157,11 +157,22 @@ void on_dispatch(Registers& registers) {
         return;
     }
     const std::uintptr_t object = *reinterpret_cast<std::uintptr_t*>(context.rbp + kPacket);
-    const bool hold = any_holds(object);
+    const int id = packet_id(object);
+    const std::uintptr_t callback = *reinterpret_cast<std::uintptr_t*>(context.rbp + kCallback);
+    std::uintptr_t identifier = context.rdi;
+    if constexpr (layout::Incoming::IdentifierSlot != 0) {
+        identifier = *reinterpret_cast<std::uintptr_t*>(context.rbp + layout::Incoming::IdentifierSlot);
+    }
+    // Local visuals need the client handler even if the time packet is held before native dispatch.
+    if (id == kSetTime && callback != 0 && identifier != 0 && sdk::actor::local_player() != 0) {
+        sdk::network::note_client_handler(callback, identifier);
+    }
+
+    const bool hold = any_holds(id, object);
     if (!hold) {
         release_due();
     }
-    const Delay delay = timed_delay(object);
+    const Delay delay = timed_delay(id, object);
     if (delay.flush && !held.empty()) {
         replay();
     }
@@ -178,14 +189,10 @@ void on_dispatch(Registers& registers) {
     Received packet;
     packet.until = hold ? std::chrono::steady_clock::time_point::max() : delay.until;
     packet.dispatcher = context.rcx;
-    packet.callback = *reinterpret_cast<std::uintptr_t*>(context.rbp + kCallback);
+    packet.callback = callback;
     packet.shared = {object, *reinterpret_cast<std::uintptr_t*>(context.rbp + kControl)};
     if (packet.shared[1] != 0) {
         reinterpret_cast<std::atomic<std::int32_t>*>(packet.shared[1] + kUses)->fetch_add(1);
-    }
-    std::uintptr_t identifier = context.rdi;
-    if constexpr (layout::Incoming::IdentifierSlot != 0) {
-        identifier = *reinterpret_cast<std::uintptr_t*>(context.rbp + layout::Incoming::IdentifierSlot);
     }
     std::memcpy(packet.identifier.data(), reinterpret_cast<const void*>(identifier), kIdentifierSize);
     held.push_back(packet);
