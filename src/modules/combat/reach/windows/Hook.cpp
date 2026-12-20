@@ -95,7 +95,7 @@ struct Patch {
 
 Patch patch;
 
-bool level_with_target(std::uintptr_t player) {
+bool level_with_target(sdk::Actor player) {
     auto* reach = client::feature::Manager::instance().find<client::feature::impl::combat::Reach>();
     if (reach == nullptr || !reach->vertical_check()) {
         return true;
@@ -137,9 +137,9 @@ client::feature::impl::combat::Reach::Conditions player_conditions() {
     if (player == 0) {
         return conditions;
     }
-    conditions.sprinting = sdk::actor::has_flag(player, sdk::actor::flag::sprinting);
-    conditions.in_water = sdk::entity::has_component(player, kWasInWater);
-    conditions.level_with_target = level_with_target(player);
+    conditions.sprinting = sdk::actor::has_flag(sdk::Actor::from_address(player), sdk::actor::flag::sprinting);
+    conditions.in_water = sdk::entity::has_component(sdk::Actor::from_address(player), kWasInWater);
+    conditions.level_with_target = level_with_target(sdk::Actor::from_address(player));
     return conditions;
 }
 

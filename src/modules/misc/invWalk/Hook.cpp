@@ -107,7 +107,7 @@ void write_keys(std::uintptr_t component, bool sneak) {
 
 // the game sets a key's move bit only when the key goes down, and screens swallow those, so the held keys are
 // mirrored straight into the move input every tick
-void synchronize(std::uintptr_t player, bool sneak) {
+void synchronize(sdk::Actor player, bool sneak) {
     const std::uintptr_t state = sdk::actor::move_input_state(player);
     if (state == 0) {
         return;
@@ -126,12 +126,12 @@ void on_tick(std::uintptr_t) {
     }
     if (walk != nullptr && handles_screen(*walk)) {
         binds_held = true;
-        synchronize(player, walk->sneak());
+        synchronize(sdk::Actor::from_address(player), walk->sneak());
         return;
     }
     // leaving the screen hands every key back as it's physically held
     if (binds_held) {
-        synchronize(player, true);
+        synchronize(sdk::Actor::from_address(player), true);
     }
     binds_held = false;
 }

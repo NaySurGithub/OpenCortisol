@@ -105,24 +105,29 @@ std::string bare_name(std::string_view name) {
     return std::string(name);
 }
 
-std::uintptr_t inventory_container(std::uintptr_t player, std::uintptr_t& get_item) {
+std::uintptr_t stack_at(Actor player, int slot) {
+    if (!player || slot < 0 || slot >= kInventorySlots) {
+        return 0;
+    }
+    std::uintptr_t get_item = 0;
     std::uintptr_t inventory = 0;
     std::uintptr_t container = 0;
     std::uintptr_t table = 0;
-    if (player == 0 || !read(player + kPlayerInventory, inventory) || inventory == 0 ||
+    if (!read(player.address() + kPlayerInventory, inventory) || inventory == 0 ||
         !read(inventory + kInventoryContainer, container) || container == 0 || !read(container, table) ||
         !read(table + kGetItemSlot, get_item) || get_item == 0) {
         return 0;
     }
-    return container;
+    using GetItem = std::uintptr_t(CORTISOL_GAME_CALL*)(std::uintptr_t, int);
+    return reinterpret_cast<GetItem>(get_item)(container, slot);
 }
 
 }
 
-int selected_slot(std::uintptr_t player) {
+int selected_slot(Actor player) {
     std::uintptr_t inventory = 0;
     std::uint32_t slot = 0;
-    if (player == 0 || !read(player + kPlayerInventory, inventory) || inventory == 0 ||
+    if (!player || !read(player.address() + kPlayerInventory, inventory) || inventory == 0 ||
         !read(inventory + kSelectedSlot, slot) || slot >= kHotbarSlots) {
         return 0;
     }
@@ -164,15 +169,8 @@ bool read_stack(std::uintptr_t stack, HeldItem& out, std::string* identifier) {
     return true;
 }
 
-bool inventory_item(std::uintptr_t player, int slot, HeldItem& out) {
-    out = {};
-    std::uintptr_t get_item = 0;
-    const std::uintptr_t container = inventory_container(player, get_item);
-    if (container == 0 || slot < 0 || slot >= kInventorySlots) {
-        return false;
-    }
-    using GetItem = std::uintptr_t(CORTISOL_GAME_CALL*)(std::uintptr_t, int);
-    return read_stack(reinterpret_cast<GetItem>(get_item)(container, slot), out);
+bool inventory_item(Actor player, int slot, HeldItem& out) {
+    return read_stack(stack_at(player, slot), out);
 }
 
 // the stack's "ench" list in order: one compound per enchantment holding short "id" and short "lvl"
@@ -216,26 +214,14 @@ std::string stack_custom_name(std::uintptr_t stack) {
     return name == 0 ? std::string() : abi::read_string(name + kStringTagValue, kMaxName);
 }
 
-bool slot_has_tag(std::uintptr_t player, int slot, std::string_view key) {
-    std::uintptr_t get_item = 0;
-    const std::uintptr_t container = inventory_container(player, get_item);
-    if (container == 0 || slot < 0 || slot >= kInventorySlots) {
-        return false;
-    }
-    using GetItem = std::uintptr_t(CORTISOL_GAME_CALL*)(std::uintptr_t, int);
-    const std::uintptr_t stack = reinterpret_cast<GetItem>(get_item)(container, slot);
+bool slot_has_tag(Actor player, int slot, std::string_view key) {
+    const std::uintptr_t stack = stack_at(player, slot);
     std::uintptr_t tag = 0;
     return stack != 0 && read(stack + kStackUserData, tag) && tag != 0 && abi::map_find(tag + kTagMap, key) != 0;
 }
 
-int enchant_level(std::uintptr_t player, int slot, int id) {
-    std::uintptr_t get_item = 0;
-    const std::uintptr_t container = inventory_container(player, get_item);
-    if (container == 0 || slot < 0 || slot >= kInventorySlots) {
-        return 0;
-    }
-    using GetItem = std::uintptr_t(CORTISOL_GAME_CALL*)(std::uintptr_t, int);
-    for (const auto& [enchant, level] : stack_enchants(reinterpret_cast<GetItem>(get_item)(container, slot))) {
+int enchant_level(Actor player, int slot, int id) {
+    for (const auto& [enchant, level] : stack_enchants(stack_at(player, slot))) {
         if (enchant == id) {
             return level;
         }
@@ -244,26 +230,26 @@ int enchant_level(std::uintptr_t player, int slot, int id) {
 }
 
 // Player::getDestroySpeed reads the selected slot, so the slot is swapped in for the call and put back
-float destroy_speed(std::uintptr_t player, std::uintptr_t block, int slot) {
+float destroy_speed(Actor player, std::uintptr_t block, int slot) {
     auto* function = memory::resolve<void>(offsets::Player::GetDestroySpeed);
     std::uintptr_t inventory = 0;
     std::int32_t selected = 0;
-    if (function == nullptr || block == 0 || !read(player + kPlayerInventory, inventory) || inventory == 0 ||
+    if (function == nullptr || block == 0 || !read(player.address() + kPlayerInventory, inventory) || inventory == 0 ||
         !read(inventory + kSelectedSlot, selected)) {
         return 0.0F;
     }
     const std::int32_t wanted = slot;
     entity::write_bytes(inventory + kSelectedSlot, &wanted, sizeof(wanted));
     const float speed =
-        reinterpret_cast<float(CORTISOL_GAME_CALL*)(std::uintptr_t, std::uintptr_t)>(function)(player, block);
+        reinterpret_cast<float(CORTISOL_GAME_CALL*)(std::uintptr_t, std::uintptr_t)>(function)(player.address(), block);
     entity::write_bytes(inventory + kSelectedSlot, &selected, sizeof(selected));
     return std::isfinite(speed) ? speed : 0.0F;
 }
 
-int quiet_select(std::uintptr_t player, int slot) {
+int quiet_select(Actor player, int slot) {
     std::uintptr_t inventory = 0;
     std::int32_t selected = 0;
-    if (slot < 0 || slot >= kHotbarSlots || !read(player + kPlayerInventory, inventory) || inventory == 0 ||
+    if (slot < 0 || slot >= kHotbarSlots || !read(player.address() + kPlayerInventory, inventory) || inventory == 0 ||
         !read(inventory + kSelectedSlot, selected)) {
         return -1;
     }
@@ -272,14 +258,14 @@ int quiet_select(std::uintptr_t player, int slot) {
     return selected;
 }
 
-bool hotbar_item(std::uintptr_t player, int slot, HeldItem& out) {
+bool hotbar_item(Actor player, int slot, HeldItem& out) {
     out = {};
     return slot >= 0 && slot < kHotbarSlots && inventory_item(player, slot, out);
 }
 
-bool armor_item(std::uintptr_t player, int slot, HeldItem& out) {
+bool armor_item(Actor player, int slot, HeldItem& out) {
     out = {};
-    const std::uintptr_t equipment = player == 0 ? 0 : entity::find_component(player, kEquipment, kEquipmentSize);
+    const std::uintptr_t equipment = !player ? 0 : entity::find_component(player, kEquipment, kEquipmentSize);
     std::uintptr_t container = 0;
     std::uintptr_t table = 0;
     std::uintptr_t get_item = 0;
@@ -291,13 +277,13 @@ bool armor_item(std::uintptr_t player, int slot, HeldItem& out) {
     return read_stack(reinterpret_cast<GetItem>(get_item)(container, slot), out);
 }
 
-bool held_item(std::uintptr_t player, HeldItem& out) {
+bool held_item(Actor player, HeldItem& out) {
     return hotbar_item(player, selected_slot(player), out);
 }
 
-bool held_matches(std::uintptr_t player, std::string_view list) {
+bool held_matches(Actor player, std::string_view list) {
     HeldItem held;
-    held_item(player, held);
+    (void)held_item(player, held);
     return item_matches(held, selected_slot(player) + 1, list);
 }
 
@@ -367,7 +353,7 @@ void drop_selected() {
     }
 }
 
-void select_slot(std::uintptr_t actor, int slot) {
+void select_slot(Actor actor, int slot) {
     using SelectSlot = void(CORTISOL_GAME_CALL*)(std::uintptr_t, int, int);
     using Sync = void(CORTISOL_GAME_CALL*)(std::uintptr_t, int);
     auto* function = memory::resolve<void>(offsets::PlayerInventory::SelectSlot);
@@ -375,7 +361,7 @@ void select_slot(std::uintptr_t actor, int slot) {
     std::uintptr_t table = 0;
     std::uintptr_t sync = 0;
     if (function == nullptr || slot < 0 || slot >= kHotbarSlots || selected_slot(actor) == slot ||
-        !entity::read_bytes(actor + kPlayerInventory, &inventory, sizeof(inventory)) || inventory == 0) {
+        !entity::read_bytes(actor.address() + kPlayerInventory, &inventory, sizeof(inventory)) || inventory == 0) {
         return;
     }
     // the hotbar sync is a ClientInstance virtual, like the vanilla scroll handler calls it; on the player's table that
@@ -441,7 +427,7 @@ double armor_toughness(std::string_view name) {
     return material == nullptr ? 0.0 : material->toughness;
 }
 
-int other_axe_slot(std::uintptr_t player) {
+int other_axe_slot(Actor player) {
     const int selected = selected_slot(player);
     for (int slot = 0; slot < kHotbarSlots; ++slot) {
         HeldItem item;

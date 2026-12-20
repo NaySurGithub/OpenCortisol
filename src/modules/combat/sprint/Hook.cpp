@@ -28,7 +28,7 @@ bool should_sprint(const client::feature::impl::combat::Sprint& sprint, std::uin
     if (rendering::is_menu_visible()) {
         return false;
     }
-    const std::uintptr_t flags = sdk::actor::flags_of(player);
+    const std::uintptr_t flags = sdk::actor::flags_of(sdk::Actor::from_address(player));
     if (sprint.cancel_invisible() && sdk::actor::has_flag_in(flags, flag::invisible)) {
         return false;
     }
@@ -42,7 +42,7 @@ void tick() {
         release();
         return;
     }
-    const std::uintptr_t state = sdk::actor::move_input_state(player);
+    const std::uintptr_t state = sdk::actor::move_input_state(sdk::Actor::from_address(player));
     if (state == 0) {
         release();
         return;

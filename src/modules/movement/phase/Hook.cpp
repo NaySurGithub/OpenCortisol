@@ -29,7 +29,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
     if (!enabled && !flattened) {
         return;
     }
-    const std::uintptr_t shape = sdk::entity::find_component(player, kShape, kShapeSize);
+    const std::uintptr_t shape = sdk::entity::find_component(sdk::as_actor(local_player_ref), kShape, kShapeSize);
     float values[8]{};
     if (shape == 0 || !sdk::entity::read_floats(shape, values, 8) || !std::isfinite(values[7]) || values[7] <= 0.0F) {
         return;

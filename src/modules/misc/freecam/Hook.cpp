@@ -157,12 +157,13 @@ void on_transform(Camera& camera) {
 
 // the player keeps still: no walking, jumping or sneaking, and the mouse turns the free camera instead of the head
 void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
+    const auto player_actor = sdk::as_actor(local_player_ref);
     const auto player = local_player_ref.address();
     if (!flying.load() || module() == nullptr) {
         return;
     }
-    sdk::actor::clear_walk_input(player);
-    sdk::actor::set_move_input(sdk::actor::move_input_state(player),
+    sdk::actor::clear_walk_input(player_actor);
+    sdk::actor::set_move_input(sdk::actor::move_input_state(player_actor),
                                sdk::actor::move_jump | sdk::actor::move_jump_pressed | sdk::actor::move_sneak |
                                    sdk::actor::move_sneak_pressed,
                                false);

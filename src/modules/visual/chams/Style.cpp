@@ -40,7 +40,7 @@ client::feature::impl::player::BackTrack* backtrack_module = nullptr;
 #endif
 const Clock::time_point started_at = Clock::now();
 
-bool shader_target(std::uintptr_t actor, bool player, bool local, bool viewmodel) {
+bool shader_target(sdk::Actor actor, bool player, bool local, bool viewmodel) {
     if (esp_module == nullptr || screen_view::rendering())
         return false;
     const auto shader = esp_module->shader_style();
@@ -53,7 +53,7 @@ bool shader_target(std::uintptr_t actor, bool player, bool local, bool viewmodel
     if (!shader.invisibles && flags && memory::read(flags, &first, 1) && (first & (1u << 5)))
         return false;
     std::uint32_t identifier = 0;
-    if (!memory::read(actor + layout::Lookup::ContextIdentifier, &identifier, sizeof(identifier)))
+    if (!memory::read(actor.address() + layout::Lookup::ContextIdentifier, &identifier, sizeof(identifier)))
         return false;
     if (player) {
         if (!shader.players || sdk::entity::has_component(actor, sdk::entity::type_hash("IsSpectatorFlagComponent")))
@@ -64,11 +64,11 @@ bool shader_target(std::uintptr_t actor, bool player, bool local, bool viewmodel
         return !targeting::is_teammate(sdk::actor::local_player().address(), target) &&
             (!esp_module->hide_bots() || esp_module->shows(identifier));
     }
-    if (shader.animals && targeting::is_animal(actor, identifier))
+    if (shader.animals && targeting::is_animal(actor.address(), identifier))
         return true;
-    if (shader.mobs && targeting::is_mob(actor, identifier))
+    if (shader.mobs && targeting::is_mob(actor.address(), identifier))
         return true;
-    return shader.crystals && targeting::entity_type(actor, identifier) == "ender_crystal";
+    return shader.crystals && targeting::entity_type(actor.address(), identifier) == "ender_crystal";
 }
 
 }
@@ -104,23 +104,24 @@ std::array<float, 4> shader_color(const Chams::Style& style, bool hurt, unsigned
 
 
 Draw draw(std::uintptr_t actor, bool item) {
+    const auto actor_ref = sdk::Actor::from_address(actor);
     Draw result;
     if (chams_module == nullptr || actor == 0 || !reload::ready())
         return result;
     result.style = chams_module->style();
-    const bool player = sdk::entity::has_component(actor, kPlayer);
+    const bool player = sdk::entity::has_component(actor_ref, kPlayer);
     const bool local = actor == sdk::actor::local_player().address();
     const bool preview = screen_view::rendering();
     const bool viewmodel = local && !preview && first_person::game_first_person();
     bool chams = result.style.enabled && result.style.color[3] > 0 &&
         ((player && (!local || result.style.self)) ||
-         (result.style.items && sdk::entity::has_component(actor, kItemActor)));
+         (result.style.items && sdk::entity::has_component(actor_ref, kItemActor)));
     if (item && viewmodel && !result.style.items)
         chams = false;
     result.gloss = chams && (!item || result.style.items);
     if (item && chams && !result.gloss && !result.style.through_walls && !result.style.outline)
         chams = false;
-    const bool esp = shader_target(actor, player, local, viewmodel);
+    const bool esp = shader_target(actor_ref, player, local, viewmodel);
 #if defined(_WIN32) && defined(CORTISOL_DEBUG_LOGS)
     if (esp) {
         static std::atomic_flag marked;

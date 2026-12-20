@@ -204,7 +204,7 @@ void update_cell(LiveTile& tile, int index, BlockSample block, Time time) {
 
 void inspect_hit(std::uintptr_t player, const world::BlockReader& reader, Time time) {
     world::Hit hit;
-    const bool found = world::hit_result(player, hit) && hit.block;
+    const bool found = world::hit_result(engine::sdk::LocalPlayer::from_address(player), hit) && hit.block;
     auto inspect = [&](Cell at) {
         const auto tile = record.terrain.find(tile_of(at));
         if (tile == record.terrain.end())
@@ -301,7 +301,7 @@ void record_terrain(const world::BlockReader& reader, Cell centre, Time time, Cl
 
 std::uint64_t runtime_id(std::uintptr_t actor) {
     std::uint64_t id = 0;
-    (void)entity::read_bytes(entity::find_component(actor, kRuntimeId, sizeof(id)), &id, sizeof(id));
+    (void)entity::read_bytes(entity::find_component(engine::sdk::Actor::from_address(actor), kRuntimeId, sizeof(id)), &id, sizeof(id));
     return id;
 }
 
@@ -325,7 +325,7 @@ Actor pose(std::uintptr_t player, std::uint32_t identifier, std::uint32_t id, Ac
     const auto height = view.high[1] - view.low[1];
     constexpr auto kLocalTint = 0xFFD8B16BU;
     std::int64_t unique = 0;
-    (void)entity::read_bytes(entity::find_component(view.actor.address(), kUniqueId, sizeof(unique)), &unique, sizeof(unique));
+    (void)entity::read_bytes(entity::find_component(view.actor, kUniqueId, sizeof(unique)), &unique, sizeof(unique));
     Actor sample{id,
                  kind,
                  {static_cast<float>(view.x), static_cast<float>(view.y), static_cast<float>(view.z)},
@@ -351,9 +351,10 @@ Actor pose(std::uintptr_t player, std::uint32_t identifier, std::uint32_t id, Ac
 }
 
 void nearby(std::uintptr_t player, Frame& frame, Vec3 origin) {
+    const auto player_ref = engine::sdk::Actor::from_address(player);
     using namespace entity::component;
     std::array<entity::Found, 256> found{};
-    const auto size = entity::each_with(player, kActorOwner, kStateVector, kStateVectorSize, found);
+    const auto size = entity::each_with(player_ref, kActorOwner, kStateVector, kStateVectorSize, found);
     std::vector<std::pair<float, entity::Found>> nearest;
     nearest.reserve(size);
     for (std::size_t i = 0; i < size; ++i) {
@@ -370,15 +371,15 @@ void nearby(std::uintptr_t player, Frame& frame, Vec3 origin) {
     });
     for (std::size_t index = 0; index < limit && frame.actors.size() < kMaxActors; ++index) {
         const auto id = nearest[index].second.identifier;
-        const auto remote = actor::actor_of(engine::sdk::Actor::from_address(player), id);
+        const auto remote = actor::actor_of(player_ref, id);
         actor::View view;
         if (!remote || remote.address() == player || !actor::read_view(remote, view))
             continue;
         const auto runtime = runtime_id(remote.address());
         if (runtime && engine::sdk::network::is_fake_player(runtime))
             continue;
-        const auto kind = entity::has_component(remote.address(), kItem) ? ActorKind::item
-            : entity::has_component(remote.address(), kPlayer)           ? ActorKind::player
+        const auto kind = entity::has_component(remote, kItem) ? ActorKind::item
+            : entity::has_component(remote, kPlayer)           ? ActorKind::player
                                                                : ActorKind::creature;
         frame.actors.push_back(pose(player, id, id + 1, kind, view, runtime));
     }
@@ -430,6 +431,7 @@ Time sample_clock(Clock::time_point now) {
 }
 
 void on_turn(engine::sdk::LocalPlayer local_player_ref, float*) {
+    const auto player_actor = engine::sdk::as_actor(local_player_ref);
     const auto player = local_player_ref.address();
     if (!enabled.load(std::memory_order_relaxed))
         return;
@@ -443,9 +445,9 @@ void on_turn(engine::sdk::LocalPlayer local_player_ref, float*) {
     if (!enabled.load(std::memory_order_relaxed) || now - record.sampled < kSampleInterval)
         return;
     actor::View view;
-    const auto region = world::player_region(player);
-    const auto registry = entity::registry_of(player);
-    if (!region || !registry || !actor::read_view(engine::sdk::as_actor(local_player_ref), view) || std::abs(view.x) >= 32000000 ||
+    const auto region = world::player_region(local_player_ref);
+    const auto registry = entity::registry_of(player_actor);
+    if (!region || !registry || !actor::read_view(player_actor, view) || std::abs(view.x) >= 32000000 ||
         std::abs(view.z) >= 32000000 || std::abs(view.y) >= 8190 || !std::isfinite(view.x) || !std::isfinite(view.y) ||
         !std::isfinite(view.z)) {
         pause_clock();
@@ -481,7 +483,7 @@ void on_turn(engine::sdk::LocalPlayer local_player_ref, float*) {
     if (record.grounded && !view.on_ground && view.motion[1] > 0.12F)
         mark(time, MarkerKind::jump, "Jump");
     record.grounded = view.on_ground;
-    const world::BlockReader reader(player);
+    const world::BlockReader reader(local_player_ref);
     inspect_hit(player, reader, time);
     record_terrain(reader, tile_of(block_of(feet)), time, now + kTerrainBudget);
 }

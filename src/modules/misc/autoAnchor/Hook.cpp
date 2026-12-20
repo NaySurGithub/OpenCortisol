@@ -113,7 +113,7 @@ AutoAnchor* module() {
 }
 
 std::string block_name(std::uintptr_t player, const Cell& cell) {
-    return sdk::world::bare_block_name(sdk::world::block_at(player, cell.x, cell.y, cell.z));
+    return sdk::world::bare_block_name(sdk::world::block_at(sdk::LocalPlayer::from_address(player), cell.x, cell.y, cell.z));
 }
 
 bool is_anchor_block(std::uintptr_t player, const Cell& cell) {
@@ -128,7 +128,7 @@ bool replaceable(std::uintptr_t player, const Cell& cell) {
 }
 
 bool solid(std::uintptr_t player, const Cell& cell) {
-    return sdk::world::solid_at(player, cell.x, cell.y, cell.z);
+    return sdk::world::solid_at(sdk::LocalPlayer::from_address(player), cell.x, cell.y, cell.z);
 }
 
 Cell offset(const Cell& cell, int face) {
@@ -225,7 +225,7 @@ bool looking_at_anchor(const sdk::actor::View& view) {
     return cell == *state.base || (state.anchor && cell == *state.anchor);
 }
 
-int find_hotbar_slot(std::uintptr_t player, std::string_view fragment) {
+int find_hotbar_slot(sdk::Actor player, std::string_view fragment) {
     for (int slot = 0; slot < kHotbarSlots; ++slot) {
         sdk::actor::HeldItem item;
         if (sdk::actor::hotbar_item(player, slot, item) && item.name.find(fragment) != std::string::npos) {
@@ -239,7 +239,7 @@ int find_explosion_slot(const AutoAnchor& anchor, std::uintptr_t player) {
     if (anchor.explosion_item_whitelist()) {
         for (int slot = 0; slot < kHotbarSlots; ++slot) {
             sdk::actor::HeldItem item;
-            if (sdk::actor::hotbar_item(player, slot, item) && !item.name.empty() &&
+            if (sdk::actor::hotbar_item(sdk::Actor::from_address(player), slot, item) && !item.name.empty() &&
                 sdk::actor::item_matches(item, slot + 1, anchor.explosion_items())) {
                 return slot;
             }
@@ -307,7 +307,7 @@ bool aim_settled(const AutoAnchor& anchor, const sdk::actor::View& view) {
 }
 
 // the item in hand first: a use in the same instant as the slot change lands on the old item
-bool hold_slot(std::uintptr_t player, int slot) {
+bool hold_slot(sdk::Actor player, int slot) {
     if (sdk::actor::selected_slot(player) == slot) {
         return true;
     }
@@ -446,7 +446,7 @@ double estimated_damage(std::uintptr_t player, const sdk::actor::View& view) {
     const double distance = std::hypot(origin[0] - view.x, origin[1] - view.y, origin[2] - view.z);
     if (distance > kBlastDiameter) return 0.0;
     double exposure = 1.0;
-    if (sdk::world::player_region(player) != 0) {
+    if (sdk::world::player_region(sdk::LocalPlayer::from_address(player)) != 0) {
         blocks::World world(player, {view.x, view.y, view.z},
             {{view.low[0], view.low[1], view.low[2]}, {view.high[0], view.high[1], view.high[2]}}, kEyeHeight, {});
         // Trace outward so the anchor's own cell is skipped.
@@ -460,9 +460,10 @@ double estimated_damage(std::uintptr_t player, const sdk::actor::View& view) {
 }
 
 bool safe_to_detonate(const AutoAnchor& anchor, std::uintptr_t player, const sdk::actor::View& view) {
+    const auto player_ref = sdk::Actor::from_address(player);
     const double damage = estimated_damage(player, view);
-    const auto health = sdk::actor::attribute(player, sdk::actor::Attribute::health);
-    const auto absorption = sdk::actor::attribute(player, sdk::actor::Attribute::absorption);
+    const auto health = sdk::actor::attribute(player_ref, sdk::actor::Attribute::health);
+    const auto absorption = sdk::actor::attribute(player_ref, sdk::actor::Attribute::absorption);
     return health && damage <= anchor.damage_limit() &&
         damage < health->current + (absorption ? absorption->current : 0.0F);
 }
@@ -576,7 +577,7 @@ int find_cover_slot(const AutoAnchor& anchor, std::uintptr_t player) {
     const auto allowed = anchor.safe_blocks();
     for (int slot = 0; slot < kHotbarSlots; ++slot) {
         sdk::actor::HeldItem item;
-        if (sdk::actor::hotbar_item(player, slot, item) && item.block && sdk::world::is_solid(item.name) &&
+        if (sdk::actor::hotbar_item(sdk::Actor::from_address(player), slot, item) && item.block && sdk::world::is_solid(item.name) &&
             item.count > (slot == state.glowstone_slot ? 1 : 0) &&
             sdk::actor::item_matches(item, slot + 1, allowed)) return slot;
     }
@@ -621,7 +622,7 @@ void place_shield(const AutoAnchor& anchor, std::uintptr_t player, const sdk::ac
             to_charging(anchor);
             return;
         }
-        if (!aim_settled(anchor, view) || !hold_slot(player, cover)) {
+        if (!aim_settled(anchor, view) || !hold_slot(sdk::Actor::from_address(player), cover)) {
             return;
         }
         // we may have walked into the spot while the aim got there; the game refuses a block inside us
@@ -664,7 +665,7 @@ void reset_state() {
 bool finish_sequence(const AutoAnchor& anchor, std::uintptr_t player) {
     release_rotation();
     if (state.previous_slot != -1) {
-        sdk::actor::select_slot(player, state.previous_slot);
+        sdk::actor::select_slot(sdk::Actor::from_address(player), state.previous_slot);
         state.previous_slot = -1;
     }
     if (anchor.on_place()) {
@@ -682,6 +683,7 @@ void notify_missing(std::string_view item) {
 
 // false once the module should switch itself off
 bool game_tick(const AutoAnchor& anchor, std::uintptr_t player, const sdk::actor::View& view) {
+    const auto player_ref = sdk::Actor::from_address(player);
     if (state.phase == Phase::idle) {
         return anchor.on_place();
     }
@@ -699,8 +701,8 @@ bool game_tick(const AutoAnchor& anchor, std::uintptr_t player, const sdk::actor
     }
     switch (state.phase) {
     case Phase::finding_items: {
-        state.anchor_slot = find_hotbar_slot(player, "respawn_anchor");
-        state.glowstone_slot = find_hotbar_slot(player, "glowstone");
+        state.anchor_slot = find_hotbar_slot(player_ref, "respawn_anchor");
+        state.glowstone_slot = find_hotbar_slot(player_ref, "glowstone");
         const bool need_anchor = state.anchor_slot == -1 && !looking_at_respawn_anchor(player, view);
         if (need_anchor || state.glowstone_slot == -1) {
             if (need_anchor) {
@@ -711,7 +713,7 @@ bool game_tick(const AutoAnchor& anchor, std::uintptr_t player, const sdk::actor
             }
             return false;
         }
-        state.previous_slot = sdk::actor::selected_slot(player);
+        state.previous_slot = sdk::actor::selected_slot(player_ref);
         if (state.anchor_slot == -1) state.anchor_slot = state.previous_slot;
         state.phase = Phase::placing_anchor;
         break;
@@ -750,7 +752,7 @@ bool game_tick(const AutoAnchor& anchor, std::uintptr_t player, const sdk::actor
             break;
         }
         if (!state.anchor_placed) {
-            if (!hold_slot(player, state.anchor_slot)) {
+            if (!hold_slot(player_ref, state.anchor_slot)) {
                 break;
             }
             // a refused placement never shows up, no point waiting for it: counts as a failed try right away
@@ -823,7 +825,7 @@ bool game_tick(const AutoAnchor& anchor, std::uintptr_t player, const sdk::actor
             }
             break;
         }
-        if (!hold_slot(player, state.glowstone_slot)) {
+        if (!hold_slot(player_ref, state.glowstone_slot)) {
             break;
         }
         if (!right_click(player, view) && ++state.charge_retries <= kMaxRefusedPlacements) break;
@@ -849,7 +851,7 @@ bool game_tick(const AutoAnchor& anchor, std::uintptr_t player, const sdk::actor
             state.phase = Phase::finish;
             break;
         }
-        sdk::actor::select_slot(player, state.explosion_slot);
+        sdk::actor::select_slot(player_ref, state.explosion_slot);
         state.phase = Phase::detonating_anchor;
         reset_action_timer(anchor);
         state.retries = 0;
@@ -866,7 +868,7 @@ bool game_tick(const AutoAnchor& anchor, std::uintptr_t player, const sdk::actor
             }
             break;
         }
-        if (!hold_slot(player, state.explosion_slot)) {
+        if (!hold_slot(player_ref, state.explosion_slot)) {
             break;
         }
         if (!anchor.detonate() || (anchor.only_own() && !state.own_anchor) ||
@@ -887,6 +889,7 @@ bool game_tick(const AutoAnchor& anchor, std::uintptr_t player, const sdk::actor
 
 // On place: our own right click with an anchor in hand on a block starts the charge and detonation
 void watch_own_placement(const AutoAnchor& anchor, std::uintptr_t player, const sdk::actor::View& view) {
+    const auto player_ref = sdk::Actor::from_address(player);
     const bool held = platform::input::held(platform::input::Action::use);
     const bool pressed = held && !state.use_was_held;
     state.use_was_held = held;
@@ -894,19 +897,19 @@ void watch_own_placement(const AutoAnchor& anchor, std::uintptr_t player, const 
         return;
     }
     sdk::actor::HeldItem item;
-    if (!sdk::actor::held_item(player, item) || item.name.find("respawn_anchor") == std::string::npos) {
+    if (!sdk::actor::held_item(player_ref, item) || item.name.find("respawn_anchor") == std::string::npos) {
         return;
     }
     const auto hit = normal_ray(view);
     if (!hit.block || hit.face < 0) {
         return;
     }
-    state.glowstone_slot = find_hotbar_slot(player, "glowstone");
+    state.glowstone_slot = find_hotbar_slot(player_ref, "glowstone");
     if (state.glowstone_slot == -1) {
         notify_missing("Glowstone");
         return;
     }
-    state.anchor_slot = sdk::actor::selected_slot(player);
+    state.anchor_slot = sdk::actor::selected_slot(player_ref);
     state.base = Cell{hit.x, hit.y, hit.z};
     state.hit_face = hit.face;
     state.anchor = offset(*state.base, hit.face);
@@ -923,7 +926,7 @@ void watch_own_placement(const AutoAnchor& anchor, std::uintptr_t player, const 
 void stop(std::uintptr_t player) {
     release_rotation();
     if (player != 0 && state.previous_slot != -1) {
-        sdk::actor::select_slot(player, state.previous_slot);
+        sdk::actor::select_slot(sdk::Actor::from_address(player), state.previous_slot);
     }
     state = State{};
 }

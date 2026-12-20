@@ -165,7 +165,7 @@ void close_inventory(const AutoTotem& totem, void* controller) {
     }
 }
 
-int count_totems(std::uintptr_t player);
+int count_totems(sdk::Actor player);
 
 void on_screen(void* controller) {
     AutoTotem* totem = module();
@@ -204,7 +204,7 @@ void on_screen(void* controller) {
         state.pending_destination.reset();
     }
     const auto player = sdk::actor::local_player().address();
-    const int selected = sdk::actor::selected_slot(player);
+    const int selected = sdk::actor::selected_slot(sdk::Actor::from_address(player));
     sdk::actor::HeldItem offhand;
     sdk::actor::HeldItem main;
     const bool holding = container::read_item(controller, kOffhandItems, 0, offhand);
@@ -216,7 +216,7 @@ void on_screen(void* controller) {
         close_inventory(*totem, controller);
         return;
     }
-    const int count = count_totems(player);
+    const int count = count_totems(sdk::Actor::from_address(player));
     const int equipped = (main_totem && totem->double_hand() ? main.count : 0) + (is_totem(offhand) ? offhand.count : 0);
     const int skip_hotbar = move_main || (main_totem && totem->double_hand() && count > equipped) ? selected : -1;
     if (const auto source = find_totem(*totem, controller, skip_hotbar)) {
@@ -241,7 +241,7 @@ void on_screen(void* controller) {
     }
 }
 
-int count_totems(std::uintptr_t player) {
+int count_totems(sdk::Actor player) {
     int count = 0;
     for (int slot = 0; slot < kInventorySlots + kHotbarSlots; ++slot) {
         sdk::actor::HeldItem item;
@@ -250,7 +250,7 @@ int count_totems(std::uintptr_t player) {
         }
     }
     sdk::actor::HeldItem offhand;
-    if (offhand_item(player, offhand) && is_totem(offhand)) {
+    if (offhand_item(player.address(), offhand) && is_totem(offhand)) {
         count += offhand.count;
     }
     return count;
@@ -258,6 +258,7 @@ int count_totems(std::uintptr_t player) {
 
 // outside the inventory: count the totems and open the inventory when one needs equipping
 void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player_actor = sdk::as_actor(local_player_ref);
     const auto player = local_player_ref.address();
     AutoTotem* totem = module();
     if (totem == nullptr || player == 0) {
@@ -269,13 +270,13 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
     std::lock_guard lock(state_mutex);
     const auto now = Clock::now();
     if (now < state.suppress_until) {
-        sdk::actor::clear_walk_input(player);
+        sdk::actor::clear_walk_input(player_actor);
     }
     if (now - state.ticked_at < kTick) {
         return;
     }
     state.ticked_at = now;
-    const int count = count_totems(player);
+    const int count = count_totems(player_actor);
     totem->set_totem_count(count);
     if (screen_open()) {
         return;
@@ -304,7 +305,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
     sdk::actor::HeldItem offhand;
     sdk::actor::HeldItem main;
     const bool holding = offhand_item(player, offhand);
-    const bool main_totem = sdk::actor::held_item(player, main) && is_totem(main);
+    const bool main_totem = sdk::actor::held_item(player_actor, main) && is_totem(main);
     const bool need_main = totem->double_hand() && !main_totem && count > (is_totem(offhand) ? offhand.count : 0);
     if (count == 0 || (!may_replace(*totem, holding, offhand) && !need_main)) {
         return;
@@ -312,7 +313,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
     if (!state.delay.elapsed(*totem)) {
         return;
     }
-    if (sdk::ui::open_inventory(player)) {
+    if (sdk::ui::open_inventory(local_player_ref)) {
         state.opened = true;
         state.opened_at = now;
         state.silent = totem->silent_open();

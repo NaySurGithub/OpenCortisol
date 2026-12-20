@@ -128,7 +128,7 @@ bool aim_at(const sdk::actor::View& player, const Support& support, float& yaw, 
 }
 
 void ensure_block(const Scaffold& scaffold, const sdk::actor::View& player) {
-    if (valid_block(scaffold, player.actor.address(), sdk::actor::selected_slot(player.actor.address())) || !scaffold.auto_switch()) {
+    if (valid_block(scaffold, player.actor.address(), sdk::actor::selected_slot(player.actor)) || !scaffold.auto_switch()) {
         return;
     }
     const int slot = find_block_slot(scaffold, player.actor.address());
@@ -183,7 +183,7 @@ void blatant_reset() {
 void blatant_tick(const Scaffold& scaffold, const sdk::actor::View& player) {
     ensure_block(scaffold, player);
     Support support;
-    state.looking = valid_block(scaffold, player.actor.address(), sdk::actor::selected_slot(player.actor.address()));
+    state.looking = valid_block(scaffold, player.actor.address(), sdk::actor::selected_slot(player.actor));
     if (!state.looking) {
         state.has_target = false;
         state.smoothed_valid = false;

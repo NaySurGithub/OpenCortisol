@@ -1,3 +1,4 @@
+#include "engine/sdk/entity/Identifier.hpp"
 #include "engine/hook/Manager.hpp"
 #include "engine/hook/Backend.hpp"
 
@@ -57,7 +58,7 @@ int roll() {
     return std::uniform_int_distribution<int>(0, 99)(engine());
 }
 
-bool facing_opponent(std::uintptr_t actor) {
+bool facing_opponent(sdk::Actor actor) {
     float eye[3]{};
     float rotation[2]{};
     if (!sdk::entity::read_floats(sdk::entity::find_component(actor, kStateVector, kStateVectorSize), eye, 3) ||
@@ -65,13 +66,12 @@ bool facing_opponent(std::uintptr_t actor) {
                                   2)) {
         return false;
     }
-    std::uint32_t self = 0;
-    sdk::entity::read_bytes(actor + kContextIdentifier, &self, sizeof(self));
+    const auto self = sdk::entity::identifier_or(actor, {}).raw;
     std::array<targeting::Target, targeting::max_targets> targets{};
-    const std::size_t count = targeting::living(actor, targets);
+    const std::size_t count = targeting::living(actor.address(), targets);
     for (std::size_t index = 0; index < count; ++index) {
         const targeting::Target& target = targets[index];
-        if (!target.player || target.identifier == self || targeting::is_friend(actor, target.identifier)) {
+        if (!target.player || target.identifier == self || targeting::is_friend(actor.address(), target.identifier)) {
             continue;
         }
         const float center[3]{(target.low[0] + target.high[0]) * 0.5F, (target.low[1] + target.high[1]) * 0.5F,
@@ -94,16 +94,17 @@ bool facing_opponent(std::uintptr_t actor) {
 }
 
 bool should_reduce(const JumpReset& jump_reset, std::uintptr_t actor) {
+    const auto actor_ref = sdk::Actor::from_address(actor);
     if (state.jumping) {
         return false;
     }
-    if (sdk::actor::effect(actor, sdk::actor::Effect::jump_boost)) {
+    if (sdk::actor::effect(actor_ref, sdk::actor::Effect::jump_boost)) {
         return false;
     }
-    if (jump_reset.water_check() && sdk::entity::has_component(actor, kWasInWater)) {
+    if (jump_reset.water_check() && sdk::entity::has_component(actor_ref, kWasInWater)) {
         return false;
     }
-    if (jump_reset.only_when_targeting() && !facing_opponent(actor)) {
+    if (jump_reset.only_when_targeting() && !facing_opponent(actor_ref)) {
         return false;
     }
     return roll() >= 100.0 - jump_reset.chance();
@@ -118,7 +119,8 @@ void release_jump() {
 }
 
 void tick(const JumpReset& jump_reset, std::uintptr_t actor) {
-    const std::uintptr_t input = sdk::actor::move_input_state(actor);
+    const auto actor_ref = sdk::Actor::from_address(actor);
+    const std::uintptr_t input = sdk::actor::move_input_state(actor_ref);
     if (state.jumping) {
         release_jump();
     }
@@ -137,7 +139,7 @@ void tick(const JumpReset& jump_reset, std::uintptr_t actor) {
     }
     if (state.waiting) {
         float current[3]{};
-        const std::uintptr_t vector = sdk::entity::find_component(actor, kStateVector, kStateVectorSize);
+        const std::uintptr_t vector = sdk::entity::find_component(actor_ref, kStateVector, kStateVectorSize);
         if (vector != 0 && sdk::entity::read_floats(vector + kStateVectorDelta, current, 3) &&
             std::abs(current[0] - state.expected[0]) <= kMatchTolerance &&
             std::abs(current[1] - state.expected[1]) <= kMatchTolerance &&

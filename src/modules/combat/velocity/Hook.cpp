@@ -58,7 +58,7 @@ float yaw_toward(const float* from, const float* to) {
     return std::atan2(-(to[0] - from[0]), to[2] - from[2]) * kRadians;
 }
 
-Velocity::Facing facing(std::uintptr_t player) {
+Velocity::Facing facing(sdk::Actor player) {
     Velocity::Facing result;
     float position[3]{};
     float rotation[2]{};
@@ -98,8 +98,8 @@ bool read_floats_motion(std::uintptr_t packet, float* motion) {
     return sdk::entity::read_floats(packet + kMotion, motion, 3);
 }
 
-bool skip(std::uintptr_t player, const Velocity& velocity) {
-    return player == 0 || (velocity.water_check() && sdk::entity::has_component(player, kWasInWater));
+bool skip(sdk::Actor player, const Velocity& velocity) {
+    return !player || (velocity.water_check() && sdk::entity::has_component(player, kWasInWater));
 }
 
 void adjust(std::uintptr_t packet) {
@@ -107,7 +107,7 @@ void adjust(std::uintptr_t packet) {
     std::uint64_t target = 0;
     std::uint64_t self = 0;
     if (player == 0 || !read(packet + kMotionRuntimeId, target) ||
-        !read(sdk::entity::find_component(player, kRuntimeId, sizeof(self)), self) || target != self || self == 0) {
+        !read(sdk::entity::find_component(sdk::Actor::from_address(player), kRuntimeId, sizeof(self)), self) || target != self || self == 0) {
         return;
     }
     float received[3]{};
@@ -116,7 +116,7 @@ void adjust(std::uintptr_t packet) {
     }
     sdk::actor::note_local_knockback();
     auto* velocity = client::feature::Manager::instance().find<Velocity>();
-    if (velocity == nullptr || !velocity->is_enabled() || skip(player, *velocity)) {
+    if (velocity == nullptr || !velocity->is_enabled() || skip(sdk::Actor::from_address(player), *velocity)) {
         return;
     }
     float motion[3]{};
@@ -124,7 +124,7 @@ void adjust(std::uintptr_t packet) {
         return;
     }
     Velocity::Scale scale;
-    switch (velocity->decide(facing(player), scale)) {
+    switch (velocity->decide(facing(sdk::Actor::from_address(player)), scale)) {
     case Velocity::Action::keep:
         return;
     case Velocity::Action::delay: {
@@ -159,7 +159,7 @@ void tick() {
     if (!pending) {
         return;
     }
-    if (velocity == nullptr || !velocity->is_enabled() || skip(player, *velocity)) {
+    if (velocity == nullptr || !velocity->is_enabled() || skip(sdk::Actor::from_address(player), *velocity)) {
         pending = false;
         return;
     }
@@ -170,7 +170,7 @@ void tick() {
             continue;
         }
         const std::uintptr_t delta =
-            sdk::entity::find_component(player, kStateVector, kStateVectorSize) + kStateVectorDelta;
+            sdk::entity::find_component(sdk::Actor::from_address(player), kStateVector, kStateVectorSize) + kStateVectorDelta;
         float motion[3]{};
         if (delta != kStateVectorDelta && sdk::entity::read_floats(delta, motion, 3)) {
             const auto scale = velocity->reduced();

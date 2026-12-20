@@ -234,12 +234,11 @@ void ClickEngine::update_jitter() {
     pending_pitch_ -= std::trunc(pending_pitch_);
 }
 
-bool ClickEngine::take_jitter(int& yaw, int& pitch) {
-    yaw = static_cast<int>(pending_yaw_);
-    pitch = static_cast<int>(-pending_pitch_);
+ClickEngine::Jitter ClickEngine::take_jitter() {
+    const Jitter result{static_cast<int>(pending_yaw_), static_cast<int>(-pending_pitch_)};
     pending_yaw_ -= std::trunc(pending_yaw_);
     pending_pitch_ -= std::trunc(pending_pitch_);
-    return yaw != 0 || pitch != 0;
+    return result;
 }
 
 }

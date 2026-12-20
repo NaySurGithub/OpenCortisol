@@ -24,14 +24,15 @@ bool finite(float value) {
 }
 
 void shift_toward_viewer(std::uintptr_t actor, float* position, const float* viewer) {
-    if (actor == 0 || position == nullptr || !sdk::entity::has_component(actor, kPlayer) ||
-        sdk::entity::has_component(actor, kLocalPlayer)) {
+    const auto actor_ref = sdk::Actor::from_address(actor);
+    if (actor == 0 || position == nullptr || !sdk::entity::has_component(actor_ref, kPlayer) ||
+        sdk::entity::has_component(actor_ref, kLocalPlayer)) {
         return;
     }
     if (!finite(position[0]) || !finite(position[1]) || !finite(position[2])) {
         return;
     }
-    sdk::actor::Seen seen{actor, position[0], position[1], position[2]};
+    sdk::actor::Seen seen{actor_ref, position[0], position[1], position[2]};
     sdk::actor::record_seen_player(seen);
 
     auto* reach = client::feature::Manager::instance().find<client::feature::impl::combat::Reach>();

@@ -321,7 +321,7 @@ bool ensure_block_selected(const Scaffold& scaffold, const sdk::actor::View& pla
         const int matching = find_matching_slot(player.actor.address(), state.held_block);
         if (matching != -1) {
             select_slot(player.actor.address(), matching);
-        } else if (sdk::actor::selected_slot(player.actor.address()) != slot) {
+        } else if (sdk::actor::selected_slot(player.actor) != slot) {
             select_slot(player.actor.address(), slot);
         }
     }
@@ -443,7 +443,7 @@ bool update_placement(const Scaffold& scaffold, const sdk::actor::View& player) 
     const double bx = std::floor(player.x);
     const double bz = std::floor(player.z);
     const double py = placement_y(player);
-    if (!valid_block(scaffold, player.actor.address(), sdk::actor::selected_slot(player.actor.address()))) {
+    if (!valid_block(scaffold, player.actor.address(), sdk::actor::selected_slot(player.actor))) {
         state.place_pos.reset();
         state.blocks_placed = 0;
         return true;

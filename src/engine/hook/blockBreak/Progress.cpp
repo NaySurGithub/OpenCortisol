@@ -113,7 +113,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
     float current[2]{};
     if (!rotation || rotation->silent || delta == nullptr || !local_player_ref ||
         !angles_to(player, rotation->block, yaw, pitch) ||
-        !sdk::entity::read_floats(sdk::entity::find_component(player, kActorRotation, kActorRotationSize), current,
+        !sdk::entity::read_floats(sdk::entity::find_component(sdk::as_actor(local_player_ref), kActorRotation, kActorRotationSize), current,
                                   2)) {
         return;
     }
@@ -229,9 +229,10 @@ void release(Owner owner) {
 }
 
 bool read_eye(std::uintptr_t player, float* eye, float* feet_y) {
+    const auto player_ref = sdk::Actor::from_address(player);
     float box[6]{};
-    if (!sdk::entity::read_floats(sdk::entity::find_component(player, kStateVector, kStateVectorSize), eye, 3) ||
-        !sdk::entity::read_floats(sdk::entity::find_component(player, kShape, kShapeSize), box, 6)) {
+    if (!sdk::entity::read_floats(sdk::entity::find_component(player_ref, kStateVector, kStateVectorSize), eye, 3) ||
+        !sdk::entity::read_floats(sdk::entity::find_component(player_ref, kShape, kShapeSize), box, 6)) {
         return false;
     }
     *feet_y = box[1];

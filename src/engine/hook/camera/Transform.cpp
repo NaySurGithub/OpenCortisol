@@ -50,7 +50,7 @@ void on_tick(std::uintptr_t system, std::uintptr_t second, std::uintptr_t third,
     if (system == 0 ||
         !sdk::entity::read_bytes(system + layout::DebugCamera::SystemRegistry, &registry, sizeof(registry)) ||
         !read(registry, camera)) {
-        if (!read(sdk::entity::registry_of(sdk::actor::local_player().address()), camera))
+        if (!read(sdk::entity::registry_of(sdk::as_actor(sdk::actor::local_player())), camera))
             return;
     }
     for (auto& listener : listeners) {

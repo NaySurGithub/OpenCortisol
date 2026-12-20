@@ -99,13 +99,13 @@ float damage_reductions(Context& context, float damage) {
     float toughness = 0.0F;
     for (int slot = 0; slot < kArmorSlots; ++slot) {
         sdk::actor::HeldItem item;
-        if (sdk::actor::armor_item(context.player, slot, item) && item.count > 0) {
+        if (sdk::actor::armor_item(sdk::Actor::from_address(context.player), slot, item) && item.count > 0) {
             armor += static_cast<float>(sdk::actor::armor_defense(item.name));
             toughness += static_cast<float>(sdk::actor::armor_toughness(item.name));
         }
     }
     damage = armor_reduction(damage, armor, toughness);
-    if (const auto resistance = sdk::actor::effect(context.player, sdk::actor::Effect::resistance)) {
+    if (const auto resistance = sdk::actor::effect(sdk::Actor::from_address(context.player), sdk::actor::Effect::resistance)) {
         const int remaining = 25 - (resistance->amplifier + 1) * 5;
         damage = std::max(damage * static_cast<float>(remaining) / 25.0F, 0.0F);
     }
@@ -252,7 +252,7 @@ bool crystal_base(World& world, const Pos& pos) {
 int find_crystal_slot(std::uintptr_t player) {
     for (int slot = 0; slot < 9; ++slot) {
         sdk::actor::HeldItem item;
-        if (sdk::actor::hotbar_item(player, slot, item) && item.count > 0 && item.name.find("end_crystal") != std::string::npos) {
+        if (sdk::actor::hotbar_item(sdk::Actor::from_address(player), slot, item) && item.count > 0 && item.name.find("end_crystal") != std::string::npos) {
             return slot;
         }
     }
@@ -262,7 +262,7 @@ int find_crystal_slot(std::uintptr_t player) {
 int find_obsidian_slot(std::uintptr_t player) {
     for (int slot = 0; slot < 9; ++slot) {
         sdk::actor::HeldItem item;
-        if (sdk::actor::hotbar_item(player, slot, item) && item.count > 0 && item.block &&
+        if (sdk::actor::hotbar_item(sdk::Actor::from_address(player), slot, item) && item.count > 0 && item.block &&
             item.name.find("obsidian") != std::string::npos) {
             return slot;
         }
@@ -274,7 +274,7 @@ int count_crystals(std::uintptr_t player) {
     int count = 0;
     for (int slot = 0; slot < 9; ++slot) {
         sdk::actor::HeldItem item;
-        if (sdk::actor::hotbar_item(player, slot, item) && item.name.find("end_crystal") != std::string::npos) {
+        if (sdk::actor::hotbar_item(sdk::Actor::from_address(player), slot, item) && item.name.find("end_crystal") != std::string::npos) {
             count += item.count;
         }
     }
@@ -283,7 +283,7 @@ int count_crystals(std::uintptr_t player) {
 
 bool holding_crystal(std::uintptr_t player) {
     sdk::actor::HeldItem item;
-    return sdk::actor::held_item(player, item) && item.count > 0 && item.name.find("end_crystal") != std::string::npos;
+    return sdk::actor::held_item(sdk::Actor::from_address(player), item) && item.count > 0 && item.name.find("end_crystal") != std::string::npos;
 }
 
 float block_density(World& world, const Vec& explosion, const Box& box) {
@@ -330,8 +330,8 @@ bool self_damage_safe(Context& context, const Vec& explosion, bool prevent_suici
     if (damage <= 0.0F) {
         return true;
     }
-    const auto health = sdk::actor::attribute(context.player, sdk::actor::Attribute::health);
-    const auto absorption = sdk::actor::attribute(context.player, sdk::actor::Attribute::absorption);
+    const auto health = sdk::actor::attribute(sdk::Actor::from_address(context.player), sdk::actor::Attribute::health);
+    const auto absorption = sdk::actor::attribute(sdk::Actor::from_address(context.player), sdk::actor::Attribute::absorption);
     const float effective = (health ? health->current : 0.0F) + (absorption ? absorption->current : 0.0F);
     if (prevent_suicide && effective <= damage) {
         return false;
@@ -419,14 +419,15 @@ std::atomic<Clock::rep> used_from_at{0};
 }
 
 bool use_from(std::uintptr_t player, int slot, const Pos& pos, int face) {
+    const auto player_ref = sdk::Actor::from_address(player);
     // the use packet carries the slot it was made with and the server selects it, so the real select back right
     // after tells it the hand again; the client never sees the slot change between two frames
-    const int held = sdk::actor::quiet_select(player, slot);
+    const int held = sdk::actor::quiet_select(player_ref, slot);
     if (held == -1) {
         return false;
     }
     const bool used = use_on(player, pos, face);
-    sdk::actor::select_slot(player, held);
+    sdk::actor::select_slot(player_ref, held);
     used_from_at = Clock::now().time_since_epoch().count();
     return used;
 }
@@ -437,17 +438,18 @@ bool used_from_recently() {
 }
 
 void attack_entity(std::uintptr_t player, const Entity& entity) {
+    const auto player_ref = sdk::Actor::from_address(player);
     // the attack slot doesn't animate the arm, a real click swings first
-    sdk::actor::swing(player);
+    sdk::actor::swing(player_ref);
     const float position[3]{static_cast<float>(entity.feet.x), static_cast<float>(entity.feet.y),
                             static_cast<float>(entity.feet.z)};
-    (void)sdk::actor::attack(player, sdk::actor::actor_of(sdk::Actor::from_address(player), entity.identifier).address(), position);
+    (void)sdk::actor::attack(player_ref, sdk::actor::actor_of(player_ref, entity.identifier), position);
 }
 
 std::int64_t unique_id(std::uintptr_t player, std::uint32_t identifier) {
     std::int64_t unique = 0;
     const std::uintptr_t actor = sdk::actor::actor_of(sdk::Actor::from_address(player), identifier).address();
-    if (actor == 0 || !sdk::entity::read_bytes(sdk::entity::find_component(actor, kUniqueId, sizeof(unique)), &unique, sizeof(unique))) {
+    if (actor == 0 || !sdk::entity::read_bytes(sdk::entity::find_component(sdk::Actor::from_address(actor), kUniqueId, sizeof(unique)), &unique, sizeof(unique))) {
         return 0;
     }
     return unique;

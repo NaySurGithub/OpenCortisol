@@ -39,7 +39,7 @@ Clock::time_point lagback_at{};
 
 bool block_below(std::uintptr_t player, int x, int feet, int z) {
     for (int y = feet - 1; y >= kWorldBottom; --y) {
-        if (sdk::world::solid_at(player, x, y, z)) {
+        if (sdk::world::solid_at(sdk::LocalPlayer::from_address(player), x, y, z)) {
             return true;
         }
     }
@@ -52,7 +52,7 @@ void reset() {
     lagback_at = Clock::now();
 }
 
-bool blocked(std::uintptr_t player) {
+bool blocked(sdk::Actor player) {
     auto& manager = client::feature::Manager::instance();
     const auto* anti_void = manager.find<AntiVoid>();
     if (anti_void == nullptr || !anti_void->is_enabled()) {
@@ -67,19 +67,19 @@ bool blocked(std::uintptr_t player) {
 // each tick: over the void and fallen far enough, wait one tick, then put the player back where the fall started
 void on_tick(std::uintptr_t) {
     const std::uintptr_t player = sdk::actor::local_player().address();
-    const std::uintptr_t vector = sdk::entity::find_component(player, kStateVector, kStateVectorSize);
-    const std::uintptr_t shape = sdk::entity::find_component(player, kShape, kShapeSize);
+    const std::uintptr_t vector = sdk::entity::find_component(sdk::Actor::from_address(player), kStateVector, kStateVectorSize);
+    const std::uintptr_t shape = sdk::entity::find_component(sdk::Actor::from_address(player), kShape, kShapeSize);
     float state[9]{};
     float box[6]{};
     if (player == 0 || vector == 0 || shape == 0 || !sdk::entity::read_floats(vector, state, 9) ||
         !sdk::entity::read_floats(shape, box, 6)) {
         return;
     }
-    const bool on_ground = sdk::entity::has_component(player, kOnGround);
+    const bool on_ground = sdk::entity::has_component(sdk::Actor::from_address(player), kOnGround);
     // only while the block under the middle of the player holds them: at the very edge the game still says grounded
     // with the centre already over the void, and going back there would just drop them again
     if (on_ground &&
-        sdk::world::solid_at(player, static_cast<int>(std::floor((box[0] + box[3]) * 0.5F)),
+        sdk::world::solid_at(sdk::LocalPlayer::from_address(player), static_cast<int>(std::floor((box[0] + box[3]) * 0.5F)),
                              static_cast<int>(std::floor(box[1] - 0.01F)),
                              static_cast<int>(std::floor((box[2] + box[5]) * 0.5F)))) {
         std::copy(state, state + 3, ground_position);
@@ -92,7 +92,7 @@ void on_tick(std::uintptr_t) {
         airborne = true;
         fall_top = box[1];
     }
-    if (blocked(player)) {
+    if (blocked(sdk::Actor::from_address(player))) {
         lagback_pending = false;
         return;
     }
@@ -108,7 +108,7 @@ void on_tick(std::uintptr_t) {
     }
     auto* anti_void = client::feature::Manager::instance().find<AntiVoid>();
     const float fallen = airborne ? fall_top - box[1] : 0.0F;
-    if (fallen < anti_void->fall_distance() || sdk::world::solid_at(player, x, feet - 1, z) || !has_ground) {
+    if (fallen < anti_void->fall_distance() || sdk::world::solid_at(sdk::LocalPlayer::from_address(player), x, feet - 1, z) || !has_ground) {
         return;
     }
     if (!lagback_pending) {
@@ -126,7 +126,7 @@ void on_tick(std::uintptr_t) {
         box[axis + 3] += shift;
     }
     state[6] = state[7] = state[8] = 0.0F;
-    sdk::actor::clear_walk_input(player);
+    sdk::actor::clear_walk_input(sdk::Actor::from_address(player));
     sdk::entity::write_bytes(vector, state, sizeof(state));
     sdk::entity::write_bytes(shape, box, sizeof(box));
 }

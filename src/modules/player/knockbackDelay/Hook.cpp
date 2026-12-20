@@ -58,25 +58,25 @@ bool roll(double chance) {
 }
 
 bool should_delay(const KnockbackDelay& delay, std::uintptr_t player) {
-    if (delay.water_check() && sdk::entity::has_component(player, kWasInWater)) {
+    if (delay.water_check() && sdk::entity::has_component(sdk::Actor::from_address(player), kWasInWater)) {
         return false;
     }
     return roll(delay.chance());
 }
 
 // someone within 5 blocks and 45 degrees of where we look, or 0
-std::uint32_t find_target(std::uintptr_t player) {
+std::uint32_t find_target(sdk::Actor player) {
     float eye[3]{};
     float rotation[2]{};
     std::uint32_t self = 0;
     if (!sdk::entity::read_floats(sdk::entity::find_component(player, kStateVector, kStateVectorSize), eye, 3) ||
         !sdk::entity::read_floats(sdk::entity::find_component(player, kActorRotation, kActorRotationSize), rotation,
                                   2) ||
-        !sdk::entity::read_bytes(player + kContextIdentifier, &self, sizeof(self))) {
+        !sdk::entity::read_bytes(player.address() + kContextIdentifier, &self, sizeof(self))) {
         return 0;
     }
     std::array<targeting::Target, targeting::max_targets> targets{};
-    const std::size_t count = targeting::living(player, targets);
+    const std::size_t count = targeting::living(player.address(), targets);
     std::uint32_t closest = 0;
     float closest_angle = kTargetHalfAngle;
     for (std::size_t index = 0; index < count; ++index) {
@@ -99,7 +99,7 @@ std::uint32_t find_target(std::uintptr_t player) {
     return closest;
 }
 
-bool own_knockback(std::uintptr_t player, int id, std::uintptr_t packet) {
+bool own_knockback(sdk::Actor player, int id, std::uintptr_t packet) {
     std::uint64_t target = 0;
     std::uint64_t self = 0;
     return id == kSetActorMotion && sdk::entity::read_bytes(packet + kMotionRuntimeId, &target, sizeof(target)) &&
@@ -119,7 +119,7 @@ bool hold(int id, std::uintptr_t packet) {
     if (state.holding && now >= state.release_at) {
         state.holding = false;
     }
-    bool velocity = own_knockback(player, id, packet) && now - state.last_hit > kHitSpacing;
+    bool velocity = own_knockback(sdk::Actor::from_address(player), id, packet) && now - state.last_hit > kHitSpacing;
     if (velocity) {
         if (state.target == 0 || !should_delay(*delay, player)) {
             velocity = false;
@@ -140,6 +140,7 @@ bool hold(int id, std::uintptr_t packet) {
 }
 
 void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player_actor = sdk::as_actor(local_player_ref);
     const auto player = local_player_ref.address();
     if (module() == nullptr || player == 0) {
         return;
@@ -149,8 +150,8 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
         return;
     }
     state.ticked_at = now;
-    state.target = find_target(player);
-    state.ground_ticks = sdk::entity::has_component(player, kOnGround) ? state.ground_ticks + 1 : 0;
+    state.target = find_target(player_actor);
+    state.ground_ticks = sdk::entity::has_component(player_actor, kOnGround) ? state.ground_ticks + 1 : 0;
 }
 
 void install() {

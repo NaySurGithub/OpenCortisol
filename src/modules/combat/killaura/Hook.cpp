@@ -116,8 +116,8 @@ std::vector<Candidate> find_targets(const Killaura& aura, std::uintptr_t player,
     return targets;
 }
 
-bool attack(std::uintptr_t player, const Candidate& candidate) {
-    return sdk::actor::attack(player, sdk::actor::actor_of(sdk::Actor::from_address(player), candidate.target.identifier).address(),
+bool attack(sdk::Actor player, const Candidate& candidate) {
+    return sdk::actor::attack(player, sdk::actor::actor_of(player, candidate.target.identifier),
                               candidate.target.position);
 }
 
@@ -131,7 +131,7 @@ void publish(Killaura& aura, std::uintptr_t player) {
         std::copy(candidate.target.position, candidate.target.position + 3, box.position);
         float state[6]{};
         const std::uintptr_t vector =
-            sdk::entity::find_component(player, candidate.target.identifier, kStateVector, kStateVectorSize);
+            sdk::entity::find_component(sdk::Actor::from_address(player), candidate.target.identifier, kStateVector, kStateVectorSize);
         const bool moved = sdk::entity::read_floats(vector, state, 6);
         for (int axis = 0; axis < 3; ++axis) {
             const float expand = axis == 1 ? 0.0F : kBoxExpand;
@@ -145,11 +145,12 @@ void publish(Killaura& aura, std::uintptr_t player) {
     aura.publish(std::move(shown));
 }
 
-bool dead(std::uintptr_t player) {
+bool dead(sdk::Actor player) {
     return sdk::entity::has_component(player, kIsDead);
 }
 
 void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player_actor = sdk::as_actor(local_player_ref);
     const auto player = local_player_ref.address();
     auto* aura = client::feature::Manager::instance().find<Killaura>();
     if (aura == nullptr || !aura->is_enabled() || player == 0) {
@@ -160,7 +161,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
         }
         return;
     }
-    const bool is_dead = dead(player);
+    const bool is_dead = dead(player_actor);
     if (aura->disable_on_death() && is_dead && !was_dead) {
         was_dead = true;
         aura->set_enabled(false);
@@ -169,7 +170,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
     was_dead = is_dead;
     if (is_dead || (aura->gui_check() && (rendering::is_menu_visible() || !rendering::is_game_cursor_locked())) ||
         (aura->require_mouse_down() && !platform::input::held(platform::input::Action::attack)) ||
-        (aura->limit_to_items() && !sdk::actor::held_matches(player, aura->allowed_items()))) {
+        (aura->limit_to_items() && !sdk::actor::held_matches(player_actor, aura->allowed_items()))) {
         if (!targets.empty()) {
             targets.clear();
             aura->publish({});
@@ -182,8 +183,8 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
         scanned_at = now;
         float eye[3]{};
         float rotation[2]{};
-        if (!sdk::entity::read_floats(sdk::entity::find_component(player, kStateVector, kStateVectorSize), eye, 3) ||
-            !sdk::entity::read_floats(sdk::entity::find_component(player, kActorRotation, kActorRotationSize), rotation,
+        if (!sdk::entity::read_floats(sdk::entity::find_component(player_actor, kStateVector, kStateVectorSize), eye, 3) ||
+            !sdk::entity::read_floats(sdk::entity::find_component(player_actor, kActorRotation, kActorRotationSize), rotation,
                                       2)) {
             return;
         }
@@ -196,9 +197,9 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
     const float attack_range = static_cast<float>(aura->attack_range());
     for (const Candidate& candidate : targets) {
         // the attack slot hits without animating the arm, so every attack swings first like a real click
-        sdk::actor::swing(player);
+        sdk::actor::swing(player_actor);
         if (candidate.distance <= attack_range) {
-            attack(player, candidate);
+            attack(player_actor, candidate);
         }
     }
     attacked_at = Clock::now();

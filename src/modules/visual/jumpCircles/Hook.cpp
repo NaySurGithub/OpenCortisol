@@ -48,7 +48,7 @@ std::shared_ptr<const std::vector<Surface>> terrain(std::uintptr_t player, const
     };
     std::vector<Shape> cells(static_cast<std::size_t>(side) * side * side);
     std::unordered_map<std::uintptr_t, Shape> shapes;
-    const sdk::world::BlockReader reader(player);
+    const sdk::world::BlockReader reader(sdk::LocalPlayer::from_address(player));
     for (int y = 0; y < side; ++y) {
         if (origin[1] + y < -512 || origin[1] + y >= 1024)
             continue;
@@ -111,6 +111,7 @@ std::shared_ptr<const std::vector<Surface>> terrain(std::uintptr_t player, const
 }
 
 void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player_actor = sdk::as_actor(local_player_ref);
     const auto player = local_player_ref.address();
     auto* module = client::feature::Manager::instance().find<JumpCircles>();
     if (module == nullptr || !module->is_enabled() || player == 0) {
@@ -118,7 +119,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
         last_world = 0;
         return;
     }
-    if (!sdk::actor::in_world() || sdk::entity::has_component(player, kDead)) {
+    if (!sdk::actor::in_world() || sdk::entity::has_component(player_actor, kDead)) {
         module->set_world(0);
         trigger.reset();
         last_world = 0;
@@ -136,15 +137,15 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
     last_world = world;
     module->set_world(world);
     float state[9]{}, box[8]{};
-    if (!sdk::entity::read_floats(sdk::entity::find_component(player, kState, 36), state, 9) ||
-        !sdk::entity::read_floats(sdk::entity::find_component(player, kShape, 32), box, 8))
+    if (!sdk::entity::read_floats(sdk::entity::find_component(player_actor, kState, 36), state, 9) ||
+        !sdk::entity::read_floats(sdk::entity::find_component(player_actor, kShape, 32), box, 8))
         return;
     Point feet{(box[0] + box[3]) * 0.5F, box[1], (box[2] + box[5]) * 0.5F};
     if (!std::isfinite(feet[0]) || !std::isfinite(feet[1]) || !std::isfinite(feet[2]) || !std::isfinite(state[7]))
         return;
     const double seconds = std::chrono::duration<double>(Clock::now().time_since_epoch()).count();
     Point center;
-    if (trigger.update(sdk::entity::has_component(player, kOnGround), feet, state[7], seconds, center)) {
+    if (trigger.update(sdk::entity::has_component(player_actor, kOnGround), feet, state[7], seconds, center)) {
         module->spawn(center, terrain(player, center, module->radius()));
     }
 }

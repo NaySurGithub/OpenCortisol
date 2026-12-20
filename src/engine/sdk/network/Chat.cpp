@@ -24,7 +24,7 @@ struct ClientPointer {
 
 }
 
-bool send_chat(std::uintptr_t, std::string_view text) {
+bool send_chat(std::string_view text) {
     using Execute = std::uint8_t(CORTISOL_GAME_CALL*)(const abi::String*, ClientPointer*);
     auto* function = memory::resolve<void>(offsets::ClientCommand::Execute);
     const std::uintptr_t client = actor::local_client().address();

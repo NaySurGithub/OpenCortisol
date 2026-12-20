@@ -8,7 +8,7 @@
 
 namespace cortisol::engine::sdk::actor {
 
-std::optional<AttributeValue> attribute(std::uintptr_t actor, Attribute which) {
+std::optional<AttributeValue> attribute(Actor actor, Attribute which) {
     if constexpr (offsets::Attribute::Get == 0) {
         return std::nullopt;
     }
@@ -17,7 +17,7 @@ std::optional<AttributeValue> attribute(std::uintptr_t actor, Attribute which) {
         : which == Attribute::absorption                     ? offsets::Attribute::Absorption
                                                              : offsets::Attribute::Hunger;
     auto* definition = memory::resolve<void>(offset);
-    if (actor == 0 || get == nullptr || definition == nullptr) {
+    if (!actor || get == nullptr || definition == nullptr) {
         return std::nullopt;
     }
     const std::uintptr_t instance = attribute_instance(get, actor, definition);

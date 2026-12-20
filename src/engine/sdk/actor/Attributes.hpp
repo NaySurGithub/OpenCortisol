@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine/sdk/NativeRef.hpp"
+
 #include <cstdint>
 #include <optional>
 
@@ -14,6 +16,6 @@ struct AttributeValue {
 
 // an attribute of any actor through the game's own lookup; call on the game thread. servers keep other players'
 // health to themselves, so for those it's whatever the client defaulted to
-[[nodiscard]] std::optional<AttributeValue> attribute(std::uintptr_t actor, Attribute which);
+[[nodiscard]] std::optional<AttributeValue> attribute(Actor actor, Attribute which);
 
 }

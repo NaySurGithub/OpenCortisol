@@ -444,7 +444,7 @@ bool reload_chunks() {
     float position[3]{};
     const std::uintptr_t player = sdk::actor::local_player().address();
     if (player == 0 ||
-        !sdk::entity::read_floats(sdk::entity::find_component(player, kStateVector, kStateVectorSize), position, 3)) {
+        !sdk::entity::read_floats(sdk::entity::find_component(sdk::Actor::from_address(player), kStateVector, kStateVectorSize), position, 3)) {
         return false;
     }
     same_world();
@@ -460,7 +460,7 @@ bool reload_chunks() {
     void* source = region.load(std::memory_order_acquire);
     if (source == nullptr) {
         // no area change seen yet: any BlockSource of the player's dimension satisfies onAreaChanged
-        source = reinterpret_cast<void*>(sdk::world::player_region(player));
+        source = reinterpret_cast<void*>(sdk::world::player_region(sdk::LocalPlayer::from_address(player)));
     }
     if (self == nullptr || source == nullptr) {
         return false;

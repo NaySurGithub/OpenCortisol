@@ -151,7 +151,7 @@ void apply_input(std::uintptr_t state) {
 }
 
 bool is_air(std::uintptr_t actor, double x, double y, double z) {
-    const std::uintptr_t block = sdk::world::block_at(actor, static_cast<int>(std::floor(x)),
+    const std::uintptr_t block = sdk::world::block_at(sdk::LocalPlayer::from_address(actor), static_cast<int>(std::floor(x)),
                                                       static_cast<int>(std::floor(y)), static_cast<int>(std::floor(z)));
     // unknown is not air, otherwise every edge check fires where block reads are unavailable
     if (block == 0) {
@@ -172,7 +172,7 @@ bool clear_below(const sdk::actor::View& player, float shrink) {
     const int y = static_cast<int>(std::floor(player.low[1] - 0.5F));
     for (int x = static_cast<int>(std::floor(min_x)); x <= static_cast<int>(std::floor(max_x)); ++x) {
         for (int z = static_cast<int>(std::floor(min_z)); z <= static_cast<int>(std::floor(max_z)); ++z) {
-            if (sdk::world::solid_or_unknown_at(player.actor.address(), x, y, z)) {
+            if (sdk::world::solid_or_unknown_at(sdk::LocalPlayer::from_address(player.actor.address()), x, y, z)) {
                 return false;
             }
         }
@@ -189,7 +189,7 @@ double placement_y(const sdk::actor::View& player) {
 bool game_hit(std::uintptr_t actor, Hit& out) {
     sdk::world::Hit hit;
     out = {};
-    if (!sdk::world::hit_result(actor, hit)) {
+    if (!sdk::world::hit_result(sdk::LocalPlayer::from_address(actor), hit)) {
         return false;
     }
     out.block = hit.block;
@@ -229,7 +229,7 @@ Hit raycast(const sdk::actor::View& player, float yaw, float pitch, double reach
         const double travelled = next[axis];
         cell[axis] += step[axis];
         next[axis] += delta[axis];
-        if (sdk::world::solid_or_unknown_at(player.actor.address(), cell[0], cell[1], cell[2])) {
+        if (sdk::world::solid_or_unknown_at(sdk::LocalPlayer::from_address(player.actor.address()), cell[0], cell[1], cell[2])) {
             Hit hit{true, cell[0], cell[1], cell[2], kFaces[axis][step[axis] > 0 ? 1 : 0]};
             for (int index = 0; index < 3; ++index) {
                 hit.point[index] = origin[index] + direction[index] * travelled;
@@ -336,7 +336,7 @@ void release_click() {
 
 bool valid_block(const Scaffold& scaffold, std::uintptr_t actor, int slot) {
     sdk::actor::HeldItem item;
-    if (!sdk::actor::hotbar_item(actor, slot, item) || item.count == 0 || !item.block) {
+    if (!sdk::actor::hotbar_item(sdk::Actor::from_address(actor), slot, item) || item.count == 0 || !item.block) {
         return false;
     }
     if (scaffold.blacklist() && sdk::actor::item_matches(item, slot + 1, scaffold.blacklisted())) {
@@ -357,7 +357,7 @@ int find_block_slot(const Scaffold& scaffold, std::uintptr_t actor) {
 int find_matching_slot(std::uintptr_t actor, const std::string& name) {
     for (int slot = 0; slot < kHotbarSlots; ++slot) {
         sdk::actor::HeldItem item;
-        if (sdk::actor::hotbar_item(actor, slot, item) && item.count > 0 && item.name == name) {
+        if (sdk::actor::hotbar_item(sdk::Actor::from_address(actor), slot, item) && item.count > 0 && item.name == name) {
             return slot;
         }
     }
@@ -366,14 +366,14 @@ int find_matching_slot(std::uintptr_t actor, const std::string& name) {
 
 std::string held_name(std::uintptr_t actor) {
     sdk::actor::HeldItem item;
-    return sdk::actor::held_item(actor, item) && item.count > 0 ? item.name : std::string{};
+    return sdk::actor::held_item(sdk::Actor::from_address(actor), item) && item.count > 0 ? item.name : std::string{};
 }
 
 int count_hotbar_blocks(const Scaffold& scaffold, std::uintptr_t actor) {
     int total = 0;
     for (int slot = 0; slot < kHotbarSlots; ++slot) {
         sdk::actor::HeldItem item;
-        if (valid_block(scaffold, actor, slot) && sdk::actor::hotbar_item(actor, slot, item)) {
+        if (valid_block(scaffold, actor, slot) && sdk::actor::hotbar_item(sdk::Actor::from_address(actor), slot, item)) {
             total += item.count;
         }
     }
@@ -381,7 +381,7 @@ int count_hotbar_blocks(const Scaffold& scaffold, std::uintptr_t actor) {
 }
 
 void select_slot(std::uintptr_t actor, int slot) {
-    sdk::actor::select_slot(actor, slot);
+    sdk::actor::select_slot(sdk::Actor::from_address(actor), slot);
 }
 
 void rotate_to(float yaw, float pitch, float speed, float tolerance, bool scale_axes) {

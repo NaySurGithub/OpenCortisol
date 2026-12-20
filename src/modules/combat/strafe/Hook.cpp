@@ -53,7 +53,7 @@ bool in_view(const float* from, float from_yaw, const float* to, float half_angl
 }
 
 // one 10 ms push: each axis is pushed away from the target's side of a point half a block toward positive x and z
-void push(std::uintptr_t player, const Strafe& strafe, int steps) {
+void push(sdk::Actor player, const Strafe& strafe, int steps) {
     const std::uint32_t target = aim_assist::current_target();
     if (target == 0 || !sdk::entity::has_component(player, kOnGround) ||
         sdk::entity::has_component(player, kWasInWater) || sdk::actor::has_flag(player, flag::sneaking) ||
@@ -66,7 +66,7 @@ void push(std::uintptr_t player, const Strafe& strafe, int steps) {
     float rotation[2]{};
     float target_rotation[2]{};
     if (!sdk::entity::read_floats(sdk::entity::find_component(player, kShape, kShapeSize), box, 6) ||
-        !targeting::vanilla_box(player, target, target_low, target_high) ||
+        !targeting::vanilla_box(player.address(), target, target_low, target_high) ||
         !sdk::entity::read_floats(sdk::entity::find_component(player, kActorRotation, kActorRotationSize), rotation,
                                   2) ||
         !sdk::entity::read_floats(sdk::entity::find_component(player, target, kActorRotation, kActorRotationSize),
@@ -95,7 +95,7 @@ void push(std::uintptr_t player, const Strafe& strafe, int steps) {
 }
 
 // setSprinting(false): the sprinting bit in the actor's data flags, which the next movement tick sends as a stop sprint
-void stop_sprinting(std::uintptr_t player) {
+void stop_sprinting(sdk::Actor player) {
     const std::uintptr_t flags = sdk::actor::flags_of(player);
     std::uint8_t byte = 0;
     if (flags == 0 || !sdk::entity::read_byte(flags + (flag::sprinting >> 3), byte)) {
@@ -106,6 +106,7 @@ void stop_sprinting(std::uintptr_t player) {
 }
 
 void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player_actor = sdk::as_actor(local_player_ref);
     const auto player = local_player_ref.address();
     Strafe* strafe = enabled<Strafe>();
     if (strafe == nullptr || player == 0) {
@@ -116,7 +117,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
     if (std::chrono::duration<double, std::milli>(now - state.ticked_at).count() >= kTickMs) {
         state.ticked_at = now;
         if (state.sprint_reset) {
-            stop_sprinting(player);
+            stop_sprinting(player_actor);
             state.sprint_reset = false;
         }
     }
@@ -131,7 +132,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
     if (enabled<AimAssist>() == nullptr || rendering::is_menu_visible() || !rendering::is_game_cursor_locked()) {
         return;
     }
-    push(player, *strafe, std::min(steps, 5));
+    push(player_actor, *strafe, std::min(steps, 5));
 }
 
 void install() {

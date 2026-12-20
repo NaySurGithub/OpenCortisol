@@ -71,7 +71,7 @@ Reader screen_reader(void* controller) {
     };
 }
 
-Reader player_reader(std::uintptr_t player) {
+Reader player_reader(sdk::Actor player) {
     return [player](const Slot& slot, sdk::actor::HeldItem& item) {
         const int index = slot.collection == kHotbarItems ? slot.index : kHotbarSlots + slot.index;
         return sdk::actor::inventory_item(player, index, item) && item.count > 0 && !item.name.empty() &&
@@ -201,6 +201,7 @@ void on_screen(void* controller) {
 }
 
 void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player_actor = sdk::as_actor(local_player_ref);
     const auto player = local_player_ref.address();
     AutoHotbar* hotbar = module();
     std::lock_guard lock(state_mutex);
@@ -214,7 +215,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
         state.was_enabled = true;
         state.open_pending = hotbar->on_key();
     }
-    if (sdk::actor::is_creative(player)) {
+    if (sdk::actor::is_creative(player_actor)) {
         return;
     }
     if (now - state.screen_ticked < kScreenGone) {
@@ -233,10 +234,10 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
     // toggle with open inventory opens it whenever the hotbar is out of order
     if (!hotbar->on_key() && hotbar->open_inventory() && !state.open_pending && now - state.requested_at > kOpenGrace) {
         state.touched.clear();
-        state.open_pending = plan(*hotbar, player_reader(player), nullptr);
+        state.open_pending = plan(*hotbar, player_reader(player_actor), nullptr);
     }
     if (state.open_pending && !state.opened) {
-        if (sdk::ui::open_inventory(player)) {
+        if (sdk::ui::open_inventory(local_player_ref)) {
             state.opened = true;
             state.requested_at = now;
         }

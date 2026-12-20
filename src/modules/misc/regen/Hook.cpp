@@ -83,7 +83,7 @@ std::optional<block_break::Target> pick(std::uintptr_t player, const Regen& rege
     if (!block_break::read_eye(player, eye, &feet_y)) {
         return std::nullopt;
     }
-    const sdk::world::BlockReader reader(player);
+    const sdk::world::BlockReader reader(sdk::LocalPlayer::from_address(player));
     if (mining) {
         if (auto kept = usable(player, reader, regen, eye, *mining)) {
             return kept;
@@ -113,7 +113,7 @@ std::optional<block_break::Target> pick(std::uintptr_t player, const Regen& rege
     return best;
 }
 
-bool wants_absorption(std::uintptr_t player, const Regen& regen) {
+bool wants_absorption(sdk::Actor player, const Regen& regen) {
     const auto absorption = sdk::actor::attribute(player, sdk::actor::Attribute::absorption);
     const auto health = sdk::actor::attribute(player, sdk::actor::Attribute::health);
     return absorption && health && absorption->current < regen.stop_absorption() &&
@@ -142,7 +142,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
         return;
     }
     ticked_at = now;
-    const auto target = wants_absorption(player, *regen) ? pick(player, *regen) : std::nullopt;
+    const auto target = wants_absorption(sdk::as_actor(local_player_ref), *regen) ? pick(player, *regen) : std::nullopt;
     if (!target) {
         stop();
         return;

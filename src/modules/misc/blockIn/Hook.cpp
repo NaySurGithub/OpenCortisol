@@ -105,7 +105,7 @@ std::string title_of(const std::string& name) {
 
 bool usable_slot(const BlockIn& block_in, std::uintptr_t actor, int slot) {
     sdk::actor::HeldItem item;
-    if (!sdk::actor::hotbar_item(actor, slot, item) || item.count <= 0 || !item.block) {
+    if (!sdk::actor::hotbar_item(sdk::Actor::from_address(actor), slot, item) || item.count <= 0 || !item.block) {
         return false;
     }
     return !block_in.use_blacklist() || !sdk::actor::item_matches(item, slot + 1, block_in.blacklisted());
@@ -128,7 +128,7 @@ int best_block_slot(const BlockIn& block_in, std::uintptr_t actor) {
     int best_priority = std::numeric_limits<int>::max();
     for (int slot = 0; slot < kHotbarSlots; ++slot) {
         sdk::actor::HeldItem item;
-        if (!usable_slot(block_in, actor, slot) || !sdk::actor::hotbar_item(actor, slot, item)) {
+        if (!usable_slot(block_in, actor, slot) || !sdk::actor::hotbar_item(sdk::Actor::from_address(actor), slot, item)) {
             continue;
         }
         if (block_in.priority() == BlockIn::Priority::hardest) {
@@ -453,13 +453,13 @@ void clear_movement() {
 }
 
 // puts everything back the way it was and switches the module off
-void finish(std::uintptr_t actor, BlockIn* block_in, bool keep_sneak) {
-    if (state.previous_slot != -1 && block_in != nullptr && block_in->return_to_last_slot() && actor != 0 &&
+void finish(sdk::Actor actor, BlockIn* block_in, bool keep_sneak) {
+    if (state.previous_slot != -1 && block_in != nullptr && block_in->return_to_last_slot() && actor &&
         state.previous_slot != sdk::actor::selected_slot(actor)) {
-        logic::scaffold::select_slot(actor, state.previous_slot);
+        logic::scaffold::select_slot(actor.address(), state.previous_slot);
     }
     View player;
-    const bool readable = actor != 0 && sdk::actor::read_view(sdk::Actor::from_address(actor), player);
+    const bool readable = actor && sdk::actor::read_view(actor, player);
     clear_movement();
     if (readable) {
         logic::scaffold::tick_task(player);
@@ -578,7 +578,7 @@ double eye_height(const View& player) {
         }
     }
     float position[3]{};
-    if (!sdk::entity::read_floats(sdk::entity::find_component(player.actor.address(), kStateVector, kStateVectorSize), position,
+    if (!sdk::entity::read_floats(sdk::entity::find_component(player.actor, kStateVector, kStateVectorSize), position,
                                   3)) {
         return kEyeHeight;
     }
@@ -600,13 +600,13 @@ void tick(BlockIn& block_in, const View& player) {
     if (state.block_slot == -1 || state.nodes.empty()) {
         notify(state.block_slot == -1 ? (state.nodes.empty() ? "No blocks in hotbar!" : "Ran out of blocks!")
                                       : "Could not block in!");
-        finish(player.actor.address(), &block_in, block_in.keep_sneak());
+        finish(player.actor, &block_in, block_in.keep_sneak());
         return;
     }
     const Pos enclosure = state.nodes.front().base;
     if (!world.space_clear(enclosure)) {
         notify("Entity in the way!");
-        finish(player.actor.address(), &block_in, block_in.keep_sneak());
+        finish(player.actor, &block_in, block_in.keep_sneak());
         return;
     }
     logic::scaffold::select_slot(player.actor.address(), state.block_slot);
@@ -615,7 +615,7 @@ void tick(BlockIn& block_in, const View& player) {
         const double target_x = enclosure.x + 0.5;
         const double target_z = enclosure.z + 0.5;
         if (std::hypot(player.x - target_x, player.z - target_z) > 1.75) {
-            finish(player.actor.address(), &block_in, block_in.keep_sneak());
+            finish(player.actor, &block_in, block_in.keep_sneak());
             return;
         }
         if (!state.moving) {
@@ -650,7 +650,7 @@ void tick(BlockIn& block_in, const View& player) {
         } else if (without_paths > 0) {
             notify("No valid path found!");
         }
-        finish(player.actor.address(), &block_in, block_in.keep_sneak());
+        finish(player.actor, &block_in, block_in.keep_sneak());
         return;
     }
     const Pos placed = state.target->placed();
@@ -695,23 +695,24 @@ float step_towards(float difference, float speed, float elapsed) {
 }
 
 void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
+    const auto player_actor = sdk::as_actor(local_player_ref);
     const auto actor = local_player_ref.address();
     BlockIn* block_in = module();
     if (block_in == nullptr || actor == 0) {
         if (state.active) {
             auto* any = client::feature::Manager::instance().find<BlockIn>();
-            finish(actor, any, any != nullptr && any->keep_sneak());
+            finish(player_actor, any, any != nullptr && any->keep_sneak());
         }
         return;
     }
     View player;
-    if (!sdk::actor::read_view(sdk::as_actor(local_player_ref), player)) {
+    if (!sdk::actor::read_view(player_actor, player)) {
         return;
     }
     if (!state.active) {
         state = State{};
         state.active = true;
-        state.previous_slot = sdk::actor::selected_slot(actor);
+        state.previous_slot = sdk::actor::selected_slot(player_actor);
     }
     const auto now = Clock::now();
     const float elapsed = state.turned_at == Clock::time_point{}
@@ -735,7 +736,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
             delta[0] -= step_towards(state.aim_pitch - player.pitch, speed, elapsed);
         }
     }
-    logic::scaffold::apply_input(sdk::actor::move_input_state(actor));
+    logic::scaffold::apply_input(sdk::actor::move_input_state(player_actor));
 }
 
 // silent aim only turns the rotation the server is told about

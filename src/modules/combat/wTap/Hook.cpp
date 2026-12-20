@@ -19,13 +19,13 @@ constexpr std::size_t kHurtTimeSize = 4;
 
 bool vulnerable(std::uintptr_t target) {
     std::int32_t hurt_time = 0;
-    const std::uintptr_t component = sdk::entity::find_component(target, kHurtTime, kHurtTimeSize);
+    const std::uintptr_t component = sdk::entity::find_component(sdk::Actor::from_address(target), kHurtTime, kHurtTimeSize);
     return component == 0 || !sdk::entity::read_bytes(component, &hurt_time, sizeof(hurt_time)) || hurt_time <= 0;
 }
 
 void on_attack(std::uintptr_t, std::uintptr_t target) {
     auto* w_tap = client::feature::Manager::instance().find<WTap>();
-    if (w_tap == nullptr || !w_tap->is_enabled() || target == 0 || !sdk::entity::has_component(target, kPlayer)) {
+    if (w_tap == nullptr || !w_tap->is_enabled() || target == 0 || !sdk::entity::has_component(sdk::Actor::from_address(target), kPlayer)) {
         return;
     }
     w_tap->on_hit(vulnerable(target));
@@ -41,7 +41,7 @@ void tick() {
         return;
     }
     const bool released = w_tap->forward_released();
-    const std::uintptr_t state = sdk::actor::move_input_state(sdk::actor::local_player().address());
+    const std::uintptr_t state = sdk::actor::move_input_state(sdk::as_actor(sdk::actor::local_player()));
     if (released && state != 0) {
         sdk::actor::set_move_input(state, sdk::actor::move_forward, false);
     }

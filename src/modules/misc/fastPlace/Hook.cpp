@@ -38,7 +38,7 @@ bool held_allowed(const FastPlace& fast_place, std::uintptr_t actor) {
         return true;
     }
     sdk::actor::HeldItem item;
-    if (!sdk::actor::held_item(actor, item) || item.count == 0) {
+    if (!sdk::actor::held_item(sdk::Actor::from_address(actor), item) || item.count == 0) {
         return false;
     }
     if (fast_place.held_item() == FastPlace::Held::blocks) {

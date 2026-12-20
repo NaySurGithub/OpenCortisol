@@ -82,13 +82,13 @@ std::string title_of(const std::string& name) {
 std::unordered_map<std::uint32_t, Item> scan(std::uintptr_t player, const ItemESP& esp) {
     std::unordered_map<std::uint32_t, Item> items;
     float own_box[6]{};
-    if (!sdk::entity::read_floats(sdk::entity::find_component(player, kShape, kShapeSize), own_box, 6)) {
+    if (!sdk::entity::read_floats(sdk::entity::find_component(sdk::Actor::from_address(player), kShape, kShapeSize), own_box, 6)) {
         return items;
     }
     const float own_feet[3]{(own_box[0] + own_box[3]) * 0.5F, own_box[1], (own_box[2] + own_box[5]) * 0.5F};
     const std::string allowed = esp.whitelist_only() ? esp.allowed_items() : std::string();
     std::array<sdk::entity::Found, kMaxItems> found{};
-    const std::size_t count = sdk::entity::each_with(player, kItemActor, kStateVector, kStateVectorSize, found);
+    const std::size_t count = sdk::entity::each_with(sdk::Actor::from_address(player), kItemActor, kStateVector, kStateVectorSize, found);
     for (std::size_t index = 0; index < count; ++index) {
         float state[6]{};
         const std::uintptr_t actor = sdk::actor::actor_of(sdk::Actor::from_address(player), found[index].identifier).address();

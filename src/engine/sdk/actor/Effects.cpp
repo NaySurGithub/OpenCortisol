@@ -16,8 +16,8 @@ constexpr std::uintptr_t kMaxSlots = 64;
 // the game never ticks a -1 duration down, it's an endless effect
 constexpr int kInfinite = -1;
 
-bool slots(std::uintptr_t actor, std::uintptr_t& first, std::uintptr_t& count) {
-    const std::uintptr_t component = actor == 0 ? 0 : entity::find_component(actor, kMobEffects, kMobEffectsSize);
+bool slots(Actor actor, std::uintptr_t& first, std::uintptr_t& count) {
+    const std::uintptr_t component = !actor ? 0 : entity::find_component(actor, kMobEffects, kMobEffectsSize);
     std::uintptr_t bounds[2]{};
     if (component == 0 || !entity::read_bytes(component, bounds, sizeof(bounds)) || bounds[1] <= bounds[0]) {
         return false;
@@ -43,7 +43,7 @@ std::optional<ActiveEffect> read_slot(std::uintptr_t first, Effect id) {
 
 }
 
-std::optional<ActiveEffect> effect(std::uintptr_t actor, Effect id) {
+std::optional<ActiveEffect> effect(Actor actor, Effect id) {
     std::uintptr_t first = 0;
     std::uintptr_t count = 0;
     if (!slots(actor, first, count) || static_cast<std::uintptr_t>(id) >= count) {
@@ -52,7 +52,7 @@ std::optional<ActiveEffect> effect(std::uintptr_t actor, Effect id) {
     return read_slot(first, id);
 }
 
-std::vector<ActiveEffect> effects(std::uintptr_t actor) {
+std::vector<ActiveEffect> effects(Actor actor) {
     std::vector<ActiveEffect> out;
     std::uintptr_t first = 0;
     std::uintptr_t count = 0;

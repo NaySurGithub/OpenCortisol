@@ -1,3 +1,4 @@
+#include "engine/sdk/entity/Identifier.hpp"
 #include "engine/hook/Manager.hpp"
 
 #include "modules/Manager.hpp"
@@ -49,7 +50,7 @@ bool was_using = false;
 Clock::time_point using_since{};
 bool entity_hit_last_frame = false;
 
-Held held_projectile(std::uintptr_t player) {
+Held held_projectile(sdk::Actor player) {
     sdk::actor::HeldItem item;
     if (!sdk::actor::held_item(player, item) || item.name.empty() || item.count == 0) {
         return {};
@@ -70,7 +71,7 @@ Held held_projectile(std::uintptr_t player) {
     return {};
 }
 
-bool using_item(std::uintptr_t player) {
+bool using_item(sdk::Actor player) {
     return sdk::actor::has_flag(player, sdk::actor::flag::using_item);
 }
 
@@ -104,7 +105,7 @@ std::optional<BlockHit> trace_blocks(std::uintptr_t player, const double* from, 
             next[axis] = delta[axis] = std::numeric_limits<double>::infinity();
         }
     }
-    if (sdk::world::solid_at(player, cell[0], cell[1], cell[2])) {
+    if (sdk::world::solid_at(sdk::LocalPlayer::from_address(player), cell[0], cell[1], cell[2])) {
         return BlockHit{{from[0], from[1], from[2]}, 1};
     }
     while (true) {
@@ -121,7 +122,7 @@ std::optional<BlockHit> trace_blocks(std::uintptr_t player, const double* from, 
         }
         cell[axis] += step[axis];
         next[axis] += delta[axis];
-        if (sdk::world::solid_at(player, cell[0], cell[1], cell[2])) {
+        if (sdk::world::solid_at(sdk::LocalPlayer::from_address(player), cell[0], cell[1], cell[2])) {
             BlockHit hit;
             for (int index = 0; index < 3; ++index) {
                 hit.point[index] = from[index] + direction[index] * travelled;
@@ -160,15 +161,11 @@ std::optional<double> intercept(const double* from, const double* to, const floa
     return enter;
 }
 
-std::uint32_t identifier_of(std::uintptr_t actor) {
-    std::uint32_t identifier = 0;
-    return sdk::entity::read_bytes(actor + kContextIdentifier, &identifier, sizeof(identifier)) ? identifier : 0;
-}
-
 Trajectories::Shown trace(const Trajectories& trajectories, std::uintptr_t player) {
+    const auto player_ref = sdk::Actor::from_address(player);
     Trajectories::Shown shown;
-    const Held held = held_projectile(player);
-    const bool using_now = using_item(player);
+    const Held held = held_projectile(player_ref);
+    const bool using_now = using_item(player_ref);
     if (using_now && !was_using) {
         using_since = Clock::now();
     }
@@ -204,9 +201,9 @@ Trajectories::Shown trace(const Trajectories& trajectories, std::uintptr_t playe
 
     float vector[6]{};
     float rotation[2]{};
-    if (!sdk::entity::read_floats(sdk::entity::find_component(player, kStateVector, kStateVectorSize), vector, 6) ||
+    if (!sdk::entity::read_floats(sdk::entity::find_component(player_ref, kStateVector, kStateVectorSize), vector, 6) ||
         !sdk::entity::read_floats(
-            sdk::entity::find_component(player, sdk::entity::type_hash("ActorRotationComponent"), 16), rotation, 2)) {
+            sdk::entity::find_component(player_ref, sdk::entity::type_hash("ActorRotationComponent"), 16), rotation, 2)) {
         return shown;
     }
     // from the eye where the frame draws it
@@ -226,7 +223,7 @@ Trajectories::Shown trace(const Trajectories& trajectories, std::uintptr_t playe
 
     std::array<targeting::Target, targeting::max_targets> targets{};
     const std::size_t count = targeting::living(player, targets);
-    const std::uint32_t self = identifier_of(player);
+    const std::uint32_t self = sdk::entity::identifier_or(sdk::Actor::from_address(player), {}).raw;
     const bool hit_before = entity_hit_last_frame;
     entity_hit_last_frame = false;
     bool collided = false;

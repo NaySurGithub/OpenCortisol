@@ -1,3 +1,4 @@
+#include "engine/sdk/actor/Movement.hpp"
 #include "engine/hook/Manager.hpp"
 
 #include "modules/Manager.hpp"
@@ -28,7 +29,6 @@ using Clock = std::chrono::steady_clock;
 
 constexpr std::uint32_t kHurtTime = sdk::entity::type_hash("MobHurtTimeComponent");
 using namespace sdk::entity::component;
-constexpr std::uint32_t kFallDistance = sdk::entity::type_hash("FallDistanceComponent");
 constexpr float kRadians = logic::kRadiansPerDegree;
 // dynamic: how far the crosshair target is looked for
 constexpr float kTargetRange = 10.0F;
@@ -72,7 +72,7 @@ FakeLag* module() {
 int hurt_time(std::uintptr_t actor) {
     std::int32_t value = 0;
     return actor != 0 &&
-            sdk::entity::read_bytes(sdk::entity::find_component(actor, kHurtTime, sizeof(value)), &value, sizeof(value))
+            sdk::entity::read_bytes(sdk::entity::find_component(sdk::Actor::from_address(actor), kHurtTime, sizeof(value)), &value, sizeof(value))
         ? value
         : 0;
 }
@@ -118,7 +118,7 @@ Clock::duration millis(double value) {
 }
 
 // the nearest entity whose box the view ray crosses within range, like the crosshair would pick
-std::optional<hook::targeting::Target> crosshair_target(std::uintptr_t player, const float* eye) {
+std::optional<hook::targeting::Target> crosshair_target(sdk::Actor player, const float* eye) {
     float rotation[2]{};
     if (!sdk::entity::read_floats(sdk::entity::find_component(player, kActorRotation, kActorRotationSize), rotation,
                                   2)) {
@@ -128,7 +128,7 @@ std::optional<hook::targeting::Target> crosshair_target(std::uintptr_t player, c
     const float yaw = rotation[1] * kRadians;
     const float direction[3]{-std::sin(yaw) * std::cos(pitch), -std::sin(pitch), std::cos(yaw) * std::cos(pitch)};
     std::array<hook::targeting::Target, hook::targeting::max_targets> targets{};
-    const std::size_t count = hook::targeting::living(player, targets);
+    const std::size_t count = hook::targeting::living(player.address(), targets);
     std::optional<hook::targeting::Target> best;
     float best_distance = kTargetRange;
     for (std::size_t index = 0; index < count; ++index) {
@@ -183,9 +183,10 @@ bool offset_send(FakeLag& fake_lag, const packet_send::Outgoing& packet) {
 }
 
 bool dynamic(FakeLag& fake_lag, const packet_send::Outgoing& packet, std::uintptr_t player) {
+    const auto player_ref = sdk::Actor::from_address(player);
     flush_dynamic(false);
     float state[9]{};
-    if (!sdk::entity::read_floats(sdk::entity::find_component(player, kStateVector, kStateVectorSize), state, 9)) {
+    if (!sdk::entity::read_floats(sdk::entity::find_component(player_ref, kStateVector, kStateVectorSize), state, 9)) {
         return false;
     }
     const bool movement = packet.id == packet_send::player_auth_input;
@@ -193,7 +194,7 @@ bool dynamic(FakeLag& fake_lag, const packet_send::Outgoing& packet, std::uintpt
     if (movement) {
         last_position = std::array<float, 3>{state[0], state[1], state[2]};
     }
-    const auto target = crosshair_target(player, state);
+    const auto target = crosshair_target(player_ref, state);
     const auto now = Clock::now();
     if (packet.id == packet_send::inventory_transaction && attacking != 0) {
         const int hurt = hurt_time(attacking);
@@ -213,9 +214,8 @@ bool dynamic(FakeLag& fake_lag, const packet_send::Outgoing& packet, std::uintpt
         place_cooldown = now + kPlaceCooldown;
         return offset_send(fake_lag, packet);
     } else {
-        float fall = 0.0F;
-        sdk::entity::read_floats(sdk::entity::find_component(player, kFallDistance, sizeof(float)), &fall, 1);
-        if (place_cooldown > now || (!sdk::entity::has_component(player, kOnGround) && fall > 3.0F)) {
+        const float fall = sdk::actor::fall_distance(player_ref);
+        if (place_cooldown > now || (!sdk::entity::has_component(player_ref, kOnGround) && fall > 3.0F)) {
             return offset_send(fake_lag, packet);
         }
     }

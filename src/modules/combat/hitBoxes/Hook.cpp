@@ -24,7 +24,7 @@ float applied = 0.0F;
 
 // the box is rebuilt around its own centre from the width/height the game keeps beside it, so an expanded box the
 // game hasn't refreshed yet never gets expanded twice and turning it off puts back exactly the vanilla size
-void resize(std::uintptr_t local, float expansion) {
+void resize(sdk::Actor local, float expansion) {
     std::array<sdk::entity::Found, kMaxEntities> found{};
     const std::size_t count = sdk::entity::each_with(local, kMobBody, kShape, kShapeSize, found);
     for (std::size_t index = 0; index < count; ++index) {
@@ -50,6 +50,7 @@ void resize(std::uintptr_t local, float expansion) {
 }
 
 void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player_actor = sdk::as_actor(local_player_ref);
     const auto player = local_player_ref.address();
     auto* hitboxes = client::feature::Manager::instance().find<HitBoxes>();
     const float expansion = hitboxes == nullptr ? 0.0F : hitboxes->expansion();
@@ -57,10 +58,10 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
         return;
     }
     // each_with also hands back the local player; its box drives our own collision, so it keeps the vanilla size
-    const std::uintptr_t self = sdk::entity::find_component(player, kShape, kShapeSize);
+    const std::uintptr_t self = sdk::entity::find_component(player_actor, kShape, kShapeSize);
     float self_box[6]{};
     const bool have_self = self != 0 && sdk::entity::read_bytes(self, self_box, sizeof(self_box));
-    resize(player, expansion);
+    resize(player_actor, expansion);
     if (have_self) {
         sdk::entity::write_bytes(self, self_box, sizeof(self_box));
     }

@@ -1,3 +1,4 @@
+#include "engine/sdk/entity/Identifier.hpp"
 #include "engine/hook/Manager.hpp"
 
 #include "modules/Manager.hpp"
@@ -100,10 +101,11 @@ bool ray_hits_box(const float* origin, const float* direction, const float* low,
 }
 
 std::uint32_t crosshair_target(const Triggerbot& bot, std::uintptr_t player) {
+    const auto player_ref = sdk::Actor::from_address(player);
     float eye[3]{};
     float rotation[2]{};
-    if (!sdk::entity::read_floats(sdk::entity::find_component(player, kStateVector, kStateVectorSize), eye, 3) ||
-        !sdk::entity::read_floats(sdk::entity::find_component(player, kActorRotation, kActorRotationSize), rotation,
+    if (!sdk::entity::read_floats(sdk::entity::find_component(player_ref, kStateVector, kStateVectorSize), eye, 3) ||
+        !sdk::entity::read_floats(sdk::entity::find_component(player_ref, kActorRotation, kActorRotationSize), rotation,
                                   2)) {
         return 0;
     }
@@ -111,8 +113,7 @@ std::uint32_t crosshair_target(const Triggerbot& bot, std::uintptr_t player) {
     const float yaw = rotation[1] / kRadians;
     const float look[3]{-std::sin(yaw) * std::cos(pitch), -std::sin(pitch), std::cos(yaw) * std::cos(pitch)};
     const float limit = reach_distance();
-    std::uint32_t self = 0;
-    sdk::entity::read_bytes(player + kContextIdentifier, &self, sizeof(self));
+    const auto self = sdk::entity::identifier_or(sdk::Actor::from_address(player), {}).raw;
 
     std::array<targeting::Target, targeting::max_targets> targets{};
     const std::size_t count = targeting::living(player, targets);
@@ -126,14 +127,13 @@ std::uint32_t crosshair_target(const Triggerbot& bot, std::uintptr_t player) {
     return 0;
 }
 
-bool will_crit(std::uintptr_t player) {
+bool will_crit(sdk::Actor player) {
     if (sdk::entity::has_component(player, kOnGround)) {
         return true;
     }
     float motion[3]{};
-    sdk::entity::read_floats(sdk::entity::find_component(player, kStateVector, kStateVectorSize) + kStateVectorDelta,
-                             motion, 3);
-    return motion[1] < 0.0F;
+    const auto state = sdk::entity::find_component(player, kStateVector, kStateVectorSize);
+    return state && sdk::entity::read_floats(state + kStateVectorDelta, motion, 3) && motion[1] < 0.0F;
 }
 
 void reset_mouse_over() {
@@ -252,8 +252,8 @@ void tick() {
         release();
         return;
     }
-    if ((bot->require_mouse_down() && !state.mouse_down) || (bot->air_crits() && !will_crit(player)) ||
-        (bot->limit_to_items() && !sdk::actor::held_matches(player, bot->allowed_items()))) {
+    if ((bot->require_mouse_down() && !state.mouse_down) || (bot->air_crits() && !will_crit(sdk::Actor::from_address(player))) ||
+        (bot->limit_to_items() && !sdk::actor::held_matches(sdk::Actor::from_address(player), bot->allowed_items()))) {
         return;
     }
     const bool early = roll(bot->early_hit_chance());

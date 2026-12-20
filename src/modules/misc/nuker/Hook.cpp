@@ -44,7 +44,7 @@ bool breakable(std::string_view name) {
 
 // a read that fails (0, an empty name) says nothing about the block, so only a real other block counts as gone
 bool still_there(std::uintptr_t player, const Nuker& nuker, const Block& block) {
-    const std::uintptr_t found = sdk::world::block_at(player, block.x, block.y, block.z);
+    const std::uintptr_t found = sdk::world::block_at(sdk::LocalPlayer::from_address(player), block.x, block.y, block.z);
     if (found == 0)
         return true;
     const std::string name = sdk::world::bare_block_name(found);
@@ -61,7 +61,7 @@ std::optional<block_break::Target> pick(std::uintptr_t player, const Nuker& nuke
     const int base[3]{static_cast<int>(std::floor(eye[0])), static_cast<int>(std::floor(eye[1])),
                       static_cast<int>(std::floor(eye[2]))};
     const int lowest = nuker.flatten() ? static_cast<int>(std::floor(feet_y + 0.01F)) : base[1] - reach;
-    sdk::world::BlockReader reader(player);
+    sdk::world::BlockReader reader(sdk::LocalPlayer::from_address(player));
     std::optional<block_break::Target> best;
     float best_distance = range * range;
     for (int y = lowest; y <= base[1] + reach; ++y) {

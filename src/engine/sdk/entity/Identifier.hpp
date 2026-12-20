@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine/sdk/NativeRef.hpp"
+
 #include <cstdint>
 
 namespace cortisol::engine::sdk::entity {
@@ -26,5 +28,7 @@ struct Identifier {
 };
 
 static_assert(sizeof(Identifier) == 0x4);
+
+[[nodiscard]] Identifier identifier_or(Actor actor, Identifier fallback);
 
 }

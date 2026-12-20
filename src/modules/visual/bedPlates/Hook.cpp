@@ -34,7 +34,7 @@ constexpr auto kInterval = std::chrono::milliseconds(500);
 Clock::time_point counted_at{};
 
 std::string bare_name(std::uintptr_t player, int x, int y, int z) {
-    std::string name = sdk::world::block_name(sdk::world::block_at(player, x, y, z));
+    std::string name = sdk::world::block_name(sdk::world::block_at(sdk::LocalPlayer::from_address(player), x, y, z));
     if (const auto colon = name.rfind(':'); colon != std::string::npos) {
         name.erase(0, colon + 1);
     }
@@ -117,11 +117,11 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
     }
     counted_at = now;
     float eye[3]{};
-    if (!sdk::entity::read_floats(sdk::entity::find_component(player, kStateVector, kStateVectorSize), eye, 3)) {
+    if (!sdk::entity::read_floats(sdk::entity::find_component(sdk::as_actor(local_player_ref), kStateVector, kStateVectorSize), eye, 3)) {
         return;
     }
     std::vector<sdk::world::BedHalf> halves;
-    sdk::world::collect_beds(player, kChunkRadius, halves);
+    sdk::world::collect_beds(local_player_ref, kChunkRadius, halves);
     std::vector<BedPlates::Plate> found;
     std::vector<std::array<int, 3>> taken;
     for (const auto& half : halves) {

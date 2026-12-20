@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine/sdk/NativeRef.hpp"
+
 #include <cstdint>
 #include <vector>
 
@@ -33,8 +35,8 @@ struct BedHalf {
 };
 
 // every storage block actor in the loaded chunks within `radius` chunks of the player; game thread only
-void collect_storage(std::uintptr_t local_player, int radius, std::vector<Storage>& out);
+void collect_storage(LocalPlayer local_player, int radius, std::vector<Storage>& out);
 // every bed half in the loaded chunks within `radius` chunks of the player; game thread only
-void collect_beds(std::uintptr_t local_player, int radius, std::vector<BedHalf>& out);
+void collect_beds(LocalPlayer local_player, int radius, std::vector<BedHalf>& out);
 
 }

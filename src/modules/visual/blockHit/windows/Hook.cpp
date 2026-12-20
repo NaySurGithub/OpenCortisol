@@ -114,7 +114,7 @@ void capture_pose(Registers& registers) {
     const float swing = std::clamp(context.xmm10.f32[0], 0.0F, 1.0F);
     const float partial_tick = std::clamp(context.xmm6.f32[0], 0.0F, 1.0F);
     float equip = 0.0F;
-    const auto hand = sdk::entity::find_component(sdk::actor::local_player().address(), kHandheldItemRenderState,
+    const auto hand = sdk::entity::find_component(sdk::as_actor(sdk::actor::local_player()), kHandheldItemRenderState,
                                                    kHandheldStateSize);
     std::array<float, 2> equipped{};
     if (hand != 0 && memory::read(hand + kEquipProgress, equipped.data(), sizeof(equipped))) {
@@ -197,7 +197,7 @@ void restore_arm_pose(ThirdPersonPose& pose) {
 
 void hold_sword(std::uintptr_t animation, std::uintptr_t player, ThirdPersonPose& pose) {
     sdk::actor::HeldItem item;
-    if (!sdk::actor::held_item(player, item) || !item.name.ends_with("_sword")) return;
+    if (!sdk::actor::held_item(sdk::Actor::from_address(player), item) || !item.name.ends_with("_sword")) return;
 
     each_right_arm(animation, [&](std::uintptr_t arm) {
         if (pose.count == pose.arms.size()) return;

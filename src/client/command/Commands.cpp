@@ -317,10 +317,9 @@ void give(const std::vector<std::string_view>& args) {
             return;
         }
     }
-    const auto player = engine::sdk::actor::local_player().address();
     auto request = "/give @s " + std::string(args[1]) + " " + std::to_string(amount);
     engine::hook::impl::chat_command::allow_next_command();
-    if (!engine::sdk::network::send_chat(player, request)) {
+    if (!engine::sdk::network::send_chat(request)) {
         engine::hook::impl::chat_command::close_command_window();
         reply(Kind::warning, "Could not submit .give");
     }

@@ -49,11 +49,11 @@ int entered_face(int axis, int step) {
 }
 
 // walks the look ray through every block, solid or not, until the first container
-bool container_on_ray(std::uintptr_t player, std::int32_t* found, int& face) {
+bool container_on_ray(sdk::Actor player, std::int32_t* found, int& face) {
     float eye[3]{};
     float feet_y = 0.0F;
     float rotation[2]{};
-    if (!block_break::read_eye(player, eye, &feet_y) ||
+    if (!block_break::read_eye(player.address(), eye, &feet_y) ||
         !sdk::entity::read_floats(sdk::entity::find_component(player, kActorRotation, kActorRotationSize), rotation,
                                   2))
         return false;
@@ -71,7 +71,7 @@ bool container_on_ray(std::uintptr_t player, std::int32_t* found, int& face) {
         const float edge = direction[axis] > 0.0F ? cell[axis] + 1.0F - eye[axis] : eye[axis] - cell[axis];
         next[axis] = edge * delta[axis];
     }
-    sdk::world::BlockReader reader(player);
+    sdk::world::BlockReader reader(sdk::LocalPlayer::from_address(player.address()));
     for (float travelled = 0.0F; travelled < kReach;) {
         const int axis = next[0] < next[1] ? (next[0] < next[2] ? 0 : 2) : (next[1] < next[2] ? 1 : 2);
         travelled = next[axis];
@@ -98,10 +98,10 @@ void on_build(Registers& registers) {
     const std::uintptr_t player = sdk::actor::local_player().address();
     std::int32_t clicked[3]{};
     if (player == 0 || !sdk::entity::read_bytes(registers.arg(1), clicked, sizeof(clicked)) ||
-        container(sdk::world::bare_block_name(sdk::world::block_at(player, clicked[0], clicked[1], clicked[2]))))
+        container(sdk::world::bare_block_name(sdk::world::block_at(sdk::LocalPlayer::from_address(player), clicked[0], clicked[1], clicked[2]))))
         return;
     int face = 1;
-    if (!container_on_ray(player, target, face))
+    if (!container_on_ray(sdk::Actor::from_address(player), target, face))
         return;
     registers.set_arg(1, reinterpret_cast<std::uintptr_t>(target));
     registers.set_arg(2, static_cast<std::uintptr_t>(face));

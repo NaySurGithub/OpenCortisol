@@ -69,8 +69,8 @@ struct Solidity {
 
 constexpr std::size_t kSoliditySlots = 1024;
 
-const Solidity& solidity(std::uintptr_t local_player, std::uintptr_t block) {
-    thread_local std::uintptr_t owner = 0;
+const Solidity& solidity(LocalPlayer local_player, std::uintptr_t block) {
+    thread_local LocalPlayer owner;
     thread_local std::array<Solidity, kSoliditySlots> table{};
     if (owner != local_player) {
         table.fill({});
@@ -172,17 +172,17 @@ std::uintptr_t block(detail::ChunkRef& ref, std::uintptr_t source, int low, int 
 } // namespace direct
 
 // windows reaches the BlockSource through the player's ClientInstance, 26.52 arm64 through the actor's dimension
-std::uintptr_t region_of(std::uintptr_t local_player) {
+std::uintptr_t region_of(LocalPlayer local_player) {
     std::uintptr_t owner = 0;
     std::uintptr_t table = 0;
     std::uintptr_t getter = 0;
     std::uintptr_t slot = layout::Block::ClientRegionSlot;
     if constexpr (layout::Block::Dimension != 0) {
-        if (!read(local_player + layout::Block::Dimension, owner)) {
+        if (!read(local_player.address() + layout::Block::Dimension, owner)) {
             return 0;
         }
         slot = layout::Block::DimensionRegionSlot;
-    } else if (!read(local_player + kLocalPlayerClient, owner)) {
+    } else if (!read(local_player.address() + kLocalPlayerClient, owner)) {
         return 0;
     }
     if (!plausible(owner) || !read(owner, table) || !in_game_image(table) || !read(table + slot, getter) ||
@@ -210,8 +210,8 @@ std::uintptr_t detail::ChunkRef::get(std::uintptr_t source, int x, int z) {
     return chunk_;
 }
 
-std::uintptr_t block_at(std::uintptr_t local_player, int x, int y, int z) {
-    if (!plausible(local_player)) {
+std::uintptr_t block_at(LocalPlayer local_player, int x, int y, int z) {
+    if (!plausible(local_player.address())) {
         return 0;
     }
     const std::uintptr_t source = region_of(local_player);
@@ -233,8 +233,8 @@ std::uintptr_t block_at(std::uintptr_t local_player, int x, int y, int z) {
     return plausible(block) ? block : 0;
 }
 
-BlockReader::BlockReader(std::uintptr_t local_player) : local_player_(local_player) {
-    if (!plausible(local_player))
+BlockReader::BlockReader(LocalPlayer local_player) : local_player_(local_player) {
+    if (!plausible(local_player.address()))
         return;
     const auto source = region_of(local_player);
     std::uintptr_t table = 0, getter = 0;
@@ -260,13 +260,13 @@ std::uintptr_t BlockReader::block_at(int x, int y, int z) const {
     return plausible(block) ? block : 0;
 }
 
-bool set_block(std::uintptr_t local_player, int x, int y, int z, std::uintptr_t block) {
+bool set_block(LocalPlayer local_player, int x, int y, int z, std::uintptr_t block) {
     using SetBlock =
         bool(CORTISOL_GAME_CALL*)(std::uintptr_t, const BlockPos*, std::uintptr_t, int, const void*, const void*);
     if constexpr (layout::Block::SetBlockSlot == 0) {
         return false;
     }
-    if (!plausible(local_player) || !plausible(block)) {
+    if (!plausible(local_player.address()) || !plausible(block)) {
         return false;
     }
     const std::uintptr_t source = region_of(local_player);
@@ -377,12 +377,12 @@ std::string bare_block_name(std::uintptr_t block) {
     return name;
 }
 
-bool solid_at(std::uintptr_t local_player, int x, int y, int z) {
+bool solid_at(LocalPlayer local_player, int x, int y, int z) {
     const std::uintptr_t block = block_at(local_player, x, y, z);
     return block != 0 && solidity(local_player, block).solid;
 }
 
-bool solid_or_unknown_at(std::uintptr_t local_player, int x, int y, int z) {
+bool solid_or_unknown_at(LocalPlayer local_player, int x, int y, int z) {
     const std::uintptr_t block = block_at(local_player, x, y, z);
     if (block == 0) {
         return true;
@@ -429,7 +429,7 @@ std::uintptr_t BlockReader::chunk_at(int x, int y, int z) const {
     return plausible(chunk) ? chunk : 0;
 }
 
-std::uintptr_t biome_at(std::uintptr_t local_player, int x, int y, int z) {
+std::uintptr_t biome_at(LocalPlayer local_player, int x, int y, int z) {
     struct ChunkBlockPos {
         std::uint8_t x;
         std::uint8_t z;
@@ -437,7 +437,7 @@ std::uintptr_t biome_at(std::uintptr_t local_player, int x, int y, int z) {
     };
     using ChunkGetter = std::uintptr_t(CORTISOL_GAME_CALL*)(std::uintptr_t, const BlockPos*);
     using BiomeGetter = std::uintptr_t(CORTISOL_GAME_CALL*)(std::uintptr_t, const ChunkBlockPos*);
-    const std::uintptr_t source = plausible(local_player) ? region_of(local_player) : 0;
+    const std::uintptr_t source = plausible(local_player.address()) ? region_of(local_player) : 0;
     std::uintptr_t table = 0;
     std::uintptr_t chunk_at = 0;
     std::int16_t low = 0;
@@ -524,8 +524,8 @@ void set_player_biome(std::string name) {
     last_biome = std::move(name);
 }
 
-std::uintptr_t player_region(std::uintptr_t local_player) {
-    return local_player == 0 ? 0 : region_of(local_player);
+std::uintptr_t player_region(LocalPlayer local_player) {
+    return !local_player ? 0 : region_of(local_player);
 }
 
 }

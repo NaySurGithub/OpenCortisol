@@ -1,3 +1,4 @@
+#include "engine/sdk/entity/Identifier.hpp"
 #include "engine/hook/Manager.hpp"
 
 #include "modules/Manager.hpp"
@@ -34,7 +35,6 @@ namespace {
 using client::feature::impl::misc::AutoPearl;
 using Clock = std::chrono::steady_clock;
 
-using sdk::entity::component::kContextIdentifier;
 constexpr float kMaxPlayerDistance = 10.0F;
 using sdk::actor::kHotbarSlots;
 constexpr double kProjectileSpeed = 1.5;
@@ -94,13 +94,6 @@ AutoPearl* module() {
     return client::feature::Manager::instance().enabled<AutoPearl>();
 }
 
-std::uint32_t identifier_of(std::uintptr_t actor) {
-    std::uint32_t identifier = 0;
-    return actor != 0 && sdk::entity::read_bytes(actor + kContextIdentifier, &identifier, sizeof(identifier))
-        ? identifier
-        : 0;
-}
-
 double distance(const double* a, const double* b) {
     return std::sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]));
 }
@@ -136,7 +129,7 @@ std::optional<Tracked> track(std::uintptr_t player, const Pearl& pearl) {
     }
     std::array<targeting::Target, targeting::max_targets> targets{};
     const std::size_t count = targeting::living(player, targets);
-    const std::uint32_t self = identifier_of(player);
+    const std::uint32_t self = sdk::entity::identifier_or(sdk::Actor::from_address(player), {}).raw;
     std::optional<Tracked> nearest;
     double nearest_distance = kMaxPlayerDistance;
     for (std::size_t index = 0; index < count; ++index) {
@@ -157,7 +150,7 @@ std::optional<Tracked> track(std::uintptr_t player, const Pearl& pearl) {
 
 std::string block_name(std::uintptr_t player, double x, double y, double z) {
     std::string name = sdk::world::block_name(sdk::world::block_at(
-        player, static_cast<int>(std::floor(x)), static_cast<int>(std::floor(y)), static_cast<int>(std::floor(z))));
+        sdk::LocalPlayer::from_address(player), static_cast<int>(std::floor(x)), static_cast<int>(std::floor(y)), static_cast<int>(std::floor(z))));
     for (const std::string_view prefix : {"tile.", "minecraft:"}) {
         if (name.starts_with(prefix)) {
             name.erase(0, prefix.size());
@@ -250,7 +243,7 @@ bool landing_valid(const AutoPearl& auto_pearl, const Self& self, const double* 
     return pearl_in_range(auto_pearl, self, point) && compute_throw_pitch(self, point).has_value();
 }
 
-int find_pearl_slot(std::uintptr_t player) {
+int find_pearl_slot(sdk::Actor player) {
     for (int slot = 0; slot < kHotbarSlots; ++slot) {
         sdk::actor::HeldItem item;
         if (sdk::actor::hotbar_item(player, slot, item) && item.name == "ender_pearl") {
@@ -261,18 +254,19 @@ int find_pearl_slot(std::uintptr_t player) {
 }
 
 bool holding_allowed_item(const AutoPearl& auto_pearl, std::uintptr_t player) {
+    const auto player_ref = sdk::Actor::from_address(player);
     if (!auto_pearl.limit_to_items()) {
         return true;
     }
     sdk::actor::HeldItem held;
-    if (sdk::actor::held_item(player, held) && held.name == "ender_pearl") {
+    if (sdk::actor::held_item(player_ref, held) && held.name == "ender_pearl") {
         return true;
     }
-    return sdk::actor::held_matches(player, auto_pearl.allowed_items());
+    return sdk::actor::held_matches(player_ref, auto_pearl.allowed_items());
 }
 
 bool enough_health(const AutoPearl& auto_pearl, std::uintptr_t player) {
-    const auto health = sdk::actor::attribute(player, sdk::actor::Attribute::health);
+    const auto health = sdk::actor::attribute(sdk::Actor::from_address(player), sdk::actor::Attribute::health);
     return health && health->current > 0.0F && health->current >= auto_pearl.min_health();
 }
 
@@ -299,7 +293,7 @@ double owner_distance(std::uintptr_t player, const Self& self, std::uint32_t own
 
 bool should_throw_at(const AutoPearl& auto_pearl, std::uintptr_t player, const sdk::actor::View& view, const Self& self,
                      const Pearl& pearl, const Tracked& tracked, std::array<double, 3>& landing) {
-    if (find_pearl_slot(player) == -1 || !holding_allowed_item(auto_pearl, player) ||
+    if (find_pearl_slot(sdk::Actor::from_address(player)) == -1 || !holding_allowed_item(auto_pearl, player) ||
         !enough_health(auto_pearl, player) || on_cooldown(auto_pearl) ||
         (state.aim_lock && !rotation::done(state.aim_lock->turn, view)) || pearl.on_ground || tracked.owner_is_self) {
         return false;
@@ -396,6 +390,7 @@ void watch_new_pearls(const AutoPearl& auto_pearl, std::uintptr_t player, const 
 
 // false once an On bind run is over and the module should switch off
 bool game_tick(const AutoPearl& auto_pearl, std::uintptr_t player, const sdk::actor::View& view) {
+    const auto player_ref = sdk::Actor::from_address(player);
     release_use();
     const Self self = self_of(view);
     const std::vector<Pearl> all = pearls(player);
@@ -455,9 +450,9 @@ bool game_tick(const AutoPearl& auto_pearl, std::uintptr_t player, const sdk::ac
         case Phase::pending_aimjob:
             if (rotation::done(state.aim_lock->turn, view)) {
                 // the pearl goes in hand now, the throw waits out the delay so the slot change lands first
-                state.saved_slot = sdk::actor::selected_slot(player);
-                if (const int slot = find_pearl_slot(player); slot != -1) {
-                    sdk::actor::select_slot(player, slot);
+                state.saved_slot = sdk::actor::selected_slot(player_ref);
+                if (const int slot = find_pearl_slot(player_ref); slot != -1) {
+                    sdk::actor::select_slot(player_ref, slot);
                 }
                 state.phase = Phase::pending_throw;
                 state.throw_at = Clock::now() + kThrowDelay;
@@ -467,12 +462,12 @@ bool game_tick(const AutoPearl& auto_pearl, std::uintptr_t player, const sdk::ac
             if (Clock::now() < state.throw_at) {
                 break;
             }
-            const int slot = find_pearl_slot(player);
+            const int slot = find_pearl_slot(player_ref);
             if (slot == -1) {
                 return false;
             }
-            if (sdk::actor::selected_slot(player) != slot) {
-                sdk::actor::select_slot(player, slot);
+            if (sdk::actor::selected_slot(player_ref) != slot) {
+                sdk::actor::select_slot(player_ref, slot);
             }
             platform::input::send(platform::input::Action::use, true);
             state.use_down = true;
@@ -482,7 +477,7 @@ bool game_tick(const AutoPearl& auto_pearl, std::uintptr_t player, const sdk::ac
         }
         case Phase::pending_reset:
             if (state.saved_slot != -1) {
-                sdk::actor::select_slot(player, state.saved_slot);
+                sdk::actor::select_slot(player_ref, state.saved_slot);
                 state.saved_slot = -1;
             }
             reset_state();
@@ -498,7 +493,7 @@ bool game_tick(const AutoPearl& auto_pearl, std::uintptr_t player, const sdk::ac
 void finish(std::uintptr_t player) {
     release_use();
     if (player != 0 && state.saved_slot != -1) {
-        sdk::actor::select_slot(player, state.saved_slot);
+        sdk::actor::select_slot(sdk::Actor::from_address(player), state.saved_slot);
     }
     state.aim_lock.reset();
     silent_rotation::release(&state);
@@ -511,7 +506,7 @@ void finish(std::uintptr_t player) {
     state.handled = std::move(handled);
 }
 
-void note_pearl_use(std::uintptr_t player) {
+void note_pearl_use(sdk::Actor player) {
     const bool held = platform::input::held(platform::input::Action::use);
     if (held && !state.use_was_held) {
         sdk::actor::HeldItem item;
@@ -523,6 +518,7 @@ void note_pearl_use(std::uintptr_t player) {
 }
 
 void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
+    const auto player_actor = sdk::as_actor(local_player_ref);
     const auto player = local_player_ref.address();
     AutoPearl* auto_pearl = module();
     std::lock_guard lock(state_mutex);
@@ -533,10 +529,10 @@ void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
         return;
     }
     sdk::actor::View view;
-    if (!sdk::actor::read_view(sdk::as_actor(local_player_ref), view)) {
+    if (!sdk::actor::read_view(player_actor, view)) {
         return;
     }
-    note_pearl_use(player);
+    note_pearl_use(player_actor);
     if (!state.running) {
         state.running = true;
         state.state_since = Clock::now();

@@ -1,3 +1,4 @@
+#include "engine/sdk/entity/Identifier.hpp"
 #include "modules/misc/murderFinder/Hook.hpp"
 
 #include "engine/hook/Manager.hpp"
@@ -31,7 +32,6 @@ namespace {
 using client::feature::impl::misc::MurderFinder;
 using Clock = std::chrono::steady_clock;
 
-using sdk::entity::component::kContextIdentifier;
 constexpr auto kTick = std::chrono::milliseconds(50);
 constexpr std::string_view kNamePlaceholder = "%s";
 
@@ -90,6 +90,7 @@ std::string pick_message(const MurderFinder& finder, const std::string& name) {
 }
 
 void tick(MurderFinder& finder, std::uintptr_t player) {
+    const auto player_ref = sdk::Actor::from_address(player);
     if (player != tracked_player || world_changed.exchange(false)) {
         murderers.clear();
         pending.clear();
@@ -101,8 +102,7 @@ void tick(MurderFinder& finder, std::uintptr_t player) {
         pending.pop_front();
         called_at = now;
     }
-    std::uint32_t self = 0;
-    sdk::entity::read_bytes(player + kContextIdentifier, &self, sizeof(self));
+    const auto self = sdk::entity::identifier_or(sdk::Actor::from_address(player), {}).raw;
     std::array<targeting::Target, targeting::max_targets> targets{};
     const std::size_t count = targeting::living(player, targets);
     const std::string items = finder.murderer_items();
@@ -114,7 +114,7 @@ void tick(MurderFinder& finder, std::uintptr_t player) {
         }
         const bool known = std::find(murderers.begin(), murderers.end(), target.identifier) != murderers.end();
         const std::string name = known || finder.callout()
-            ? clean_name(sdk::actor::name_tag(sdk::actor::actor_of(sdk::Actor::from_address(player), target.identifier)))
+            ? clean_name(sdk::actor::name_tag(sdk::actor::actor_of(player_ref, target.identifier)))
             : std::string();
         if (known) {
             present.push_back(name);
@@ -126,7 +126,7 @@ void tick(MurderFinder& finder, std::uintptr_t player) {
             continue;
         }
         murderers.push_back(target.identifier);
-        present.push_back(clean_name(sdk::actor::name_tag(sdk::actor::actor_of(sdk::Actor::from_address(player), target.identifier))));
+        present.push_back(clean_name(sdk::actor::name_tag(sdk::actor::actor_of(player_ref, target.identifier))));
         if (finder.callout()) {
             if (std::string message = pick_message(finder, present.back()); !message.empty()) {
                 pending.push_back(std::move(message));

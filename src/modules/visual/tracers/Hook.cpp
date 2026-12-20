@@ -100,7 +100,7 @@ void color_by_distance(std::vector<Entry>& entries) {
 }
 
 // whether this player looks our way: their view carried out to our distance lands within 5 blocks of us
-bool focusing(std::uintptr_t player, const Entry& entry, const float* own_feet) {
+bool focusing(sdk::Actor player, const Entry& entry, const float* own_feet) {
     float rotation[2]{};
     if (!sdk::entity::read_floats(
             sdk::entity::find_component(player, entry.target.identifier, kActorRotation, kActorRotationSize), rotation,
@@ -117,7 +117,7 @@ void highlight_focusing(std::uintptr_t player, std::vector<Entry>& entries, cons
     std::vector<bool> focused(entries.size(), false);
     bool any = false;
     for (std::size_t index = 0; index < entries.size(); ++index) {
-        focused[index] = focusing(player, entries[index], own_feet);
+        focused[index] = focusing(sdk::Actor::from_address(player), entries[index], own_feet);
         any = any || focused[index];
     }
     if (!any) {
@@ -137,8 +137,8 @@ std::vector<Tracers::Shown> collect(const Tracers& tracers, std::uintptr_t playe
     float eye[3]{};
     float own_box[6]{};
     std::uint32_t self = 0;
-    if (!sdk::entity::read_floats(sdk::entity::find_component(player, kStateVector, kStateVectorSize), eye, 3) ||
-        !sdk::entity::read_floats(sdk::entity::find_component(player, kShape, kShapeSize), own_box, 6) ||
+    if (!sdk::entity::read_floats(sdk::entity::find_component(sdk::Actor::from_address(player), kStateVector, kStateVectorSize), eye, 3) ||
+        !sdk::entity::read_floats(sdk::entity::find_component(sdk::Actor::from_address(player), kShape, kShapeSize), own_box, 6) ||
         !sdk::entity::read_bytes(player + kContextIdentifier, &self, sizeof(self))) {
         return shown;
     }
@@ -180,7 +180,7 @@ std::vector<Tracers::Shown> collect(const Tracers& tracers, std::uintptr_t playe
         }
         std::uint64_t runtime_id = 0;
         if (sdk::entity::read_bytes(
-                sdk::entity::find_component(player, target.identifier, kRuntimeId, sizeof(runtime_id)), &runtime_id,
+                sdk::entity::find_component(sdk::Actor::from_address(player), target.identifier, kRuntimeId, sizeof(runtime_id)), &runtime_id,
                 sizeof(runtime_id)) &&
             sdk::network::is_fake_player(runtime_id)) {
             continue;
@@ -207,7 +207,7 @@ std::vector<Tracers::Shown> collect(const Tracers& tracers, std::uintptr_t playe
         entry.line.identifier = target.identifier;
         float state[9]{};
         if (sdk::entity::read_floats(
-                sdk::entity::find_component(player, target.identifier, kStateVector, kStateVectorSize), state, 9)) {
+                sdk::entity::find_component(sdk::Actor::from_address(player), target.identifier, kStateVector, kStateVectorSize), state, 9)) {
             for (int axis = 0; axis < 3; ++axis) {
                 entry.line.position[axis] = state[axis];
                 entry.line.delta[axis] = state[axis] - state[axis + 3];

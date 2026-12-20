@@ -30,7 +30,7 @@ constexpr float kShrink = 0.05F;
 
 std::uintptr_t forced_state = 0;
 
-bool leaving_ground(std::uintptr_t actor, float margin, int depth, float (&motion)[3]) {
+bool leaving_ground(sdk::Actor actor, float margin, int depth, float (&motion)[3]) {
     float box[6]{};
     const std::uintptr_t state = sdk::entity::find_component(actor, kStateVector, kStateVectorSize);
     if (state == 0 || !sdk::entity::read_floats(state + kStateVectorDelta, motion, 3) ||
@@ -48,7 +48,7 @@ bool leaving_ground(std::uintptr_t actor, float margin, int depth, float (&motio
     for (int x = static_cast<int>(std::floor(min_x)); x <= static_cast<int>(std::floor(max_x)); ++x) {
         for (int z = static_cast<int>(std::floor(min_z)); z <= static_cast<int>(std::floor(max_z)); ++z) {
             for (int drop = 0; drop < depth; ++drop) {
-                if (sdk::world::solid_or_unknown_at(actor, x, y - drop, z)) {
+                if (sdk::world::solid_or_unknown_at(sdk::LocalPlayer::from_address(actor.address()), x, y - drop, z)) {
                     return false;
                 }
             }
@@ -66,9 +66,9 @@ void release() {
     }
 }
 
-bool counter_step(std::uintptr_t actor, const float* motion) {
+bool counter_step(sdk::Actor actor, const float* motion) {
     sdk::actor::View view;
-    if (!sdk::actor::read_view(sdk::Actor::from_address(actor), view)) {
+    if (!sdk::actor::read_view(actor, view)) {
         return false;
     }
     const float yaw = view.yaw / logic::kDegreesPerRadian;
@@ -81,12 +81,12 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
     const auto player = local_player_ref.address();
     auto* safe_walk = client::feature::Manager::instance().find<SafeWalk>();
     const std::uintptr_t actor = player;
-    const std::uintptr_t state = sdk::actor::move_input_state(actor);
+    const std::uintptr_t state = sdk::actor::move_input_state(sdk::Actor::from_address(actor));
     if (forced_state != state) {
         forced_state = 0;
     }
     if (safe_walk == nullptr || !safe_walk->is_enabled() || state == 0 || rendering::is_menu_visible() ||
-        !sdk::entity::has_component(actor, kOnGround) || sdk::actor::is_flying()) {
+        !sdk::entity::has_component(sdk::Actor::from_address(actor), kOnGround) || sdk::actor::is_flying()) {
         release();
         return;
     }
@@ -97,23 +97,23 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
     const bool strafing = (raw & (sdk::actor::move_left | sdk::actor::move_right)) != 0;
     const bool forward_only = (raw & sdk::actor::move_forward) != 0 && (raw & sdk::actor::move_back) == 0 && !strafing;
     const bool legit = safe_walk->legit();
-    if (!legit && safe_walk->direction_check() && !sdk::actor::has_flag(actor, sdk::actor::flag::sneaking) &&
+    if (!legit && safe_walk->direction_check() && !sdk::actor::has_flag(sdk::Actor::from_address(actor), sdk::actor::flag::sneaking) &&
         forward_only) {
         release();
         return;
     }
     float motion[3]{};
-    if (leaving_ground(actor, legit ? safe_walk->margin() : kShrink, legit ? safe_walk->minimum_drop() : 1, motion)) {
+    if (leaving_ground(sdk::Actor::from_address(actor), legit ? safe_walk->margin() : kShrink, legit ? safe_walk->minimum_drop() : 1, motion)) {
         if (legit && safe_walk->jump_protection()) {
             sdk::actor::set_move_input(state, sdk::actor::move_jump | sdk::actor::move_jump_pressed, false);
         }
-        if (legit && safe_walk->counter_motion() && counter_step(actor, motion)) {
+        if (legit && safe_walk->counter_motion() && counter_step(sdk::Actor::from_address(actor), motion)) {
             release();
             return;
         }
         if (legit && !safe_walk->sneak_fallback()) {
             release();
-            sdk::actor::clear_walk_input(actor);
+            sdk::actor::clear_walk_input(sdk::Actor::from_address(actor));
             return;
         }
         if ((raw & sdk::actor::move_sneak) == 0) {

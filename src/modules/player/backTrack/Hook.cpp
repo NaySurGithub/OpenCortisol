@@ -103,12 +103,12 @@ bool read_vec(std::uintptr_t address, Vec3& value) {
            });
 }
 
-std::uint64_t runtime_of(std::uintptr_t actor) {
+std::uint64_t runtime_of(sdk::Actor actor) {
     std::uint64_t runtime = kNone;
     return read(sdk::entity::find_component(actor, kRuntimeId, sizeof(runtime)), runtime) ? runtime : kNone;
 }
 
-bool position_of(std::uintptr_t local, std::uint32_t identifier, Vec3& out) {
+bool position_of(sdk::Actor local, std::uint32_t identifier, Vec3& out) {
     return read_vec(sdk::entity::find_component(local, identifier, kStateVector, kStateVectorSize), out);
 }
 
@@ -127,7 +127,7 @@ void hide_server_position(BackTrack& back_track) {
     back_track.publish(std::nullopt);
 }
 
-void use_world(std::uintptr_t local, BackTrack& back_track) {
+void use_world(sdk::Actor local, BackTrack& back_track) {
     const auto registry = sdk::entity::registry_of(local);
     if (registry != state.registry) {
         reset_all();
@@ -142,7 +142,7 @@ bool server_box(std::uintptr_t local, const Vec3& position, Vec3& low, Vec3& hig
     Vec3 here{};
     float real_low[3]{};
     float real_high[3]{};
-    if (!position_of(local, state.active.identifier, here) ||
+    if (!position_of(sdk::Actor::from_address(local), state.active.identifier, here) ||
         !targeting::vanilla_box(local, state.active.identifier, real_low, real_high)) {
         return false;
     }
@@ -240,7 +240,7 @@ std::optional<std::pair<std::uint64_t, Vec3>> track(int id, std::uintptr_t packe
         if (found != state.server.end()) {
             position = found->second;
         } else if ((flags & 7) != 7 &&
-                   !(runtime == state.active.runtime && position_of(local, state.active.identifier, position))) {
+                   !(runtime == state.active.runtime && position_of(sdk::Actor::from_address(local), state.active.identifier, position))) {
             return std::nullopt;
         }
         for (int axis = 0; axis < 3; ++axis) {
@@ -303,7 +303,7 @@ incoming::Delay on_packet(int id, std::uintptr_t packet) {
         back_track->publish(std::nullopt);
         return {.flush = true};
     }
-    use_world(local, *back_track);
+    use_world(sdk::Actor::from_address(local), *back_track);
     delay.flush = std::exchange(state.flush, false);
     if (local == 0) {
         state.active = {};
@@ -311,7 +311,7 @@ incoming::Delay on_packet(int id, std::uintptr_t packet) {
         return delay;
     }
     bool flush_now = false;
-    const auto moved = track(id, packet, runtime_of(local), flush_now, local);
+    const auto moved = track(id, packet, runtime_of(sdk::Actor::from_address(local)), flush_now, local);
     std::optional<Vec3> latest;
     if (moved && moved->first == state.active.runtime && state.active.runtime != kNone) {
         latest = moved->second;
@@ -334,7 +334,7 @@ incoming::Delay on_packet(int id, std::uintptr_t packet) {
     if (latest) {
         Vec3 eye{};
         std::uint32_t self = 0;
-        const bool positioned = read(local + kContextIdentifier, self) && position_of(local, self, eye);
+        const bool positioned = read(local + kContextIdentifier, self) && position_of(sdk::Actor::from_address(local), self, eye);
         const double max_distance = back_track->target_distance();
         const bool out_of_range = max_distance > 0.0 && (!positioned || ray_distance(local, eye, *latest) > max_distance);
         if (out_of_range || now < state.resume_at) {
@@ -377,6 +377,7 @@ incoming::Delay on_packet(int id, std::uintptr_t packet) {
 }
 
 void on_attack(std::uintptr_t, std::uintptr_t target) {
+    const auto target_ref = sdk::Actor::from_address(target);
     const auto local = sdk::actor::local_player().address();
     BackTrack* back_track = module();
     if (back_track == nullptr || local == 0 || target == 0 || target == local) {
@@ -384,17 +385,17 @@ void on_attack(std::uintptr_t, std::uintptr_t target) {
     }
     Target attacked;
     attacked.actor = target;
-    attacked.runtime = runtime_of(target);
-    read(sdk::entity::find_component(target, kUniqueId, sizeof(attacked.unique)), attacked.unique);
+    attacked.runtime = runtime_of(target_ref);
+    read(sdk::entity::find_component(target_ref, kUniqueId, sizeof(attacked.unique)), attacked.unique);
     Vec3 position{};
     if (!read(target + kContextIdentifier, attacked.identifier) || attacked.identifier == sdk::entity::kNoEntity ||
         (attacked.runtime == kNone && sdk::world::world_kind(sdk::LocalPlayer::from_address(local)) != sdk::world::WorldKind::local) ||
-        sdk::entity::registry_of(target) != sdk::entity::registry_of(local) ||
-        !position_of(local, attacked.identifier, position)) {
+        sdk::entity::registry_of(target_ref) != sdk::entity::registry_of(sdk::Actor::from_address(local)) ||
+        !position_of(sdk::Actor::from_address(local), attacked.identifier, position)) {
         return;
     }
     std::lock_guard lock(state_mutex);
-    use_world(local, *back_track);
+    use_world(sdk::Actor::from_address(local), *back_track);
     if (attacked.actor == state.active.actor && attacked.runtime == state.active.runtime)
         return;
     state.active = attacked;
@@ -412,6 +413,7 @@ void on_attack(std::uintptr_t, std::uintptr_t target) {
 
 // every client tick: step the drawn position and hand the box to the module
 void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player_actor = sdk::as_actor(local_player_ref);
     const auto local = local_player_ref.address();
     incoming::drain_timed(local);
     BackTrack* back_track = module();
@@ -422,17 +424,17 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
     std::optional<BackTrack::Shown> shown;
     {
         std::lock_guard lock(state_mutex);
-        use_world(local, *back_track);
+        use_world(player_actor, *back_track);
         if (now - state.ticked_at < kTick) {
             return;
         }
         state.ticked_at = now;
-        const auto actor = state.active.actor ? sdk::actor::actor_of(sdk::as_actor(local_player_ref), state.active.identifier).address() : 0;
+        const auto actor = state.active.actor ? sdk::actor::actor_of(player_actor, state.active.identifier).address() : 0;
         Vec3 live_low{};
         Vec3 live_high{};
         Vec3 live_position{};
-        if (actor == 0 || actor != state.active.actor || sdk::entity::has_component(actor, kDead) ||
-            !position_of(local, state.active.identifier, live_position) ||
+        if (actor == 0 || actor != state.active.actor || sdk::entity::has_component(sdk::Actor::from_address(actor), kDead) ||
+            !position_of(player_actor, state.active.identifier, live_position) ||
             !targeting::vanilla_box(local, state.active.identifier, live_low.data(), live_high.data())) {
             if (state.active.runtime != kNone) {
                 state.server.erase(state.active.runtime);

@@ -48,7 +48,11 @@ public:
     [[nodiscard]] long long next_delay(int minimum_cps, int maximum_cps, int randomization, long long now);
     void generate_jitter();
     void update_jitter();
-    [[nodiscard]] bool take_jitter(int& yaw, int& pitch);
+    struct Jitter {
+        int yaw;
+        int pitch;
+    };
+    [[nodiscard]] Jitter take_jitter();
 
 private:
     [[nodiscard]] long long legacy_delay(int selected_cps);

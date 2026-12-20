@@ -14,8 +14,8 @@ constexpr std::uintptr_t kRawState = layout::MoveInput::RawState;
 
 }
 
-std::uintptr_t move_input_state(std::uintptr_t player) {
-    const std::uintptr_t component = player == 0 ? 0 : entity::find_component(player, kMoveInput, kMoveInputSize);
+std::uintptr_t move_input_state(Actor player) {
+    const std::uintptr_t component = !player ? 0 : entity::find_component(player, kMoveInput, kMoveInputSize);
     return component == 0 ? 0 : component + kRawState;
 }
 
@@ -38,15 +38,15 @@ void set_move_input(std::uintptr_t state, std::uint32_t bits, bool down) {
     }
 }
 
-bool move_vector(std::uintptr_t player, float* out) {
+bool move_vector(Actor player, float* out) {
     if constexpr (layout::MoveInput::MoveVector == 0) {
         return false;
     }
-    const std::uintptr_t component = player == 0 ? 0 : entity::find_component(player, kMoveInput, kMoveInputSize);
+    const std::uintptr_t component = !player ? 0 : entity::find_component(player, kMoveInput, kMoveInputSize);
     return component != 0 && entity::read_floats(component + layout::MoveInput::MoveVector, out, 2);
 }
 
-bool move_direction(std::uintptr_t player, float* out) {
+bool move_direction(Actor player, float* out) {
     if (move_vector(player, out)) {
         return true;
     }
@@ -60,7 +60,7 @@ bool move_direction(std::uintptr_t player, float* out) {
     return true;
 }
 
-bool set_move_direction(std::uintptr_t player, float left, float forward) {
+bool set_move_direction(Actor player, float left, float forward) {
     const auto state = move_input_state(player);
     const float length = std::hypot(left, forward);
     if (state == 0 || length < 1e-4F || !std::isfinite(length)) {

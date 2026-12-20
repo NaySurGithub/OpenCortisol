@@ -121,14 +121,14 @@ bool on_receive(int id, std::uintptr_t packet) {
 }
 
 // notes when each chunk around the player first becomes readable, which is when the server's copy landed
-void scan_arrivals(std::uintptr_t player, Clock::time_point now) {
+void scan_arrivals(sdk::Actor player, Clock::time_point now) {
     sdk::actor::View view;
-    if (!sdk::actor::read_view(sdk::Actor::from_address(player), view))
+    if (!sdk::actor::read_view(player, view))
         return;
     const int center_x = static_cast<int>(std::floor(view.x)) >> 4;
     const int center_z = static_cast<int>(std::floor(view.z)) >> 4;
     const int y = static_cast<int>(std::floor(view.y));
-    sdk::world::BlockReader reader(player);
+    sdk::world::BlockReader reader(sdk::LocalPlayer::from_address(player.address()));
     for (int x = center_x - kScanRadius; x <= center_x + kScanRadius; ++x) {
         for (int z = center_z - kScanRadius; z <= center_z + kScanRadius; ++z) {
             const auto packed = key(x, z);
@@ -167,11 +167,11 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
     const auto now = Clock::now();
     if (now - scanned_at >= kScanEvery) {
         scanned_at = now;
-        scan_arrivals(player, now);
+        scan_arrivals(sdk::as_actor(local_player_ref), now);
     }
     for (const auto& position : batch) {
         const std::string name =
-            sdk::world::bare_block_name(sdk::world::block_at(player, position[0], position[1], position[2]));
+            sdk::world::bare_block_name(sdk::world::block_at(local_player_ref, position[0], position[1], position[2]));
         if (name.find("flowing_water") == std::string::npos && name.find("flowing_lava") == std::string::npos)
             continue;
         const int chunk_x = position[0] >> 4;

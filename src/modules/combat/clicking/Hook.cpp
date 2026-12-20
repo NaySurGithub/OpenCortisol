@@ -1,3 +1,4 @@
+#include "engine/sdk/entity/Identifier.hpp"
 #include "engine/hook/Manager.hpp"
 #include "modules/combat/hitSelect/Hook.hpp"
 #include "modules/combat/clicking/ClickTiming.hpp"
@@ -233,7 +234,7 @@ float entity_reach() {
     return reach != nullptr && reach->is_enabled() ? static_cast<float>(reach->maximum_range()) : kVanillaReach;
 }
 
-void scan_crosshair(std::uintptr_t player, bool& entity, bool& block) {
+void scan_crosshair(sdk::Actor player, bool& entity, bool& block) {
     entity = false;
     block = false;
     float eye[3]{};
@@ -246,12 +247,11 @@ void scan_crosshair(std::uintptr_t player, bool& entity, bool& block) {
     const float pitch = rotation[0] / kRadians;
     const float yaw = rotation[1] / kRadians;
     const float look[3]{-std::sin(yaw) * std::cos(pitch), -std::sin(pitch), std::cos(yaw) * std::cos(pitch)};
-    std::uint32_t self = 0;
-    sdk::entity::read_bytes(player + kContextIdentifier, &self, sizeof(self));
+    const auto self = sdk::entity::identifier_or(player, {}).raw;
 
     float closest_entity = 1.0e9F;
     std::array<targeting::Target, targeting::max_targets> targets{};
-    const std::size_t count = targeting::living(player, targets);
+    const std::size_t count = targeting::living(player.address(), targets);
     for (std::size_t index = 0; index < count; ++index) {
         float hit = 0.0F;
         if (targets[index].identifier != self &&
@@ -261,7 +261,7 @@ void scan_crosshair(std::uintptr_t player, bool& entity, bool& block) {
     }
     entity = closest_entity < 1.0e9F;
     const float limit = std::min(kBlockReach, closest_entity);
-    const sdk::world::BlockReader reader(player);
+    const sdk::world::BlockReader reader(sdk::LocalPlayer::from_address(player.address()));
     for (float travelled = kRayStep; travelled < limit; travelled += kRayStep) {
         if (sdk::world::solid_at(reader, static_cast<int>(std::floor(eye[0] + look[0] * travelled)),
                                  static_cast<int>(std::floor(eye[1] + look[1] * travelled)),
@@ -287,10 +287,10 @@ void tick() {
     const bool in_game = player != 0 && !rendering::is_menu_visible() && rendering::is_game_cursor_locked();
     game_ready = in_game;
     if (right != nullptr && right->is_enabled() && in_game) {
-        right_item_ok = !right->use_item_whitelist() || sdk::actor::held_matches(player, right->item_whitelist());
+        right_item_ok = !right->use_item_whitelist() || sdk::actor::held_matches(sdk::Actor::from_address(player), right->item_whitelist());
     }
     if (clicker != nullptr && clicker->is_enabled() && in_game) {
-        left_item_ok = !clicker->limit_items() || sdk::actor::held_matches(player, clicker->item_whitelist());
+        left_item_ok = !clicker->limit_items() || sdk::actor::held_matches(sdk::Actor::from_address(player), clicker->item_whitelist());
     }
     if (right != nullptr && right->is_enabled() && right->jitter() && in_game) {
         const auto now = Clock::now();
@@ -312,7 +312,7 @@ void tick() {
     static Clock::time_point scanned_at{};
     if ((clicker->trigger_mode() || clicker->break_blocks()) && Clock::now() - scanned_at >= kGameTick) {
         scanned_at = Clock::now();
-        scan_crosshair(player, entity, block);
+        scan_crosshair(sdk::Actor::from_address(player), entity, block);
     } else if (!clicker->trigger_mode() && !clicker->break_blocks()) {
         entity = false;
         block = false;
@@ -325,7 +325,7 @@ void tick() {
     } else if (clicker->break_blocks() &&
                Clock::now() - break_timer >= std::chrono::duration<double, std::milli>(clicker->break_blocks_delay())) {
         if (block &&
-            (!clicker->break_blocks_whitelist() || sdk::actor::held_matches(player, clicker->break_blocks_items()))) {
+            (!clicker->break_blocks_whitelist() || sdk::actor::held_matches(sdk::Actor::from_address(player), clicker->break_blocks_items()))) {
             should_break = true;
         } else {
             break_timer = Clock::now();
@@ -352,7 +352,7 @@ void tick() {
     }
 }
 
-void apply_jitter(sdk::LocalPlayer local_player_ref, float* delta_in) {
+void apply_jitter(sdk::LocalPlayer, float* delta_in) {
     auto* delta = delta_in;
     if (delta == nullptr || !game_ready) {
         return;
@@ -361,14 +361,10 @@ void apply_jitter(sdk::LocalPlayer local_player_ref, float* delta_in) {
     int pitch = 0;
     {
         std::lock_guard lock(engine_mutex);
-        int left_yaw = 0;
-        int left_pitch = 0;
-        int right_yaw = 0;
-        int right_pitch = 0;
-        engine.take_jitter(left_yaw, left_pitch);
-        right_engine.take_jitter(right_yaw, right_pitch);
-        yaw = left_yaw + right_yaw;
-        pitch = left_pitch + right_pitch;
+        const auto left = engine.take_jitter();
+        const auto right = right_engine.take_jitter();
+        yaw = left.yaw + right.yaw;
+        pitch = left.pitch + right.pitch;
     }
     if (yaw == 0 && pitch == 0) {
         return;

@@ -22,6 +22,7 @@ constexpr float kRadians = logic::kRadiansPerDegree;
 
 // written every turn update, the game rebuilds horizontal motion from input each tick and would eat a slower write
 void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player_actor = sdk::as_actor(local_player_ref);
     const auto actor = local_player_ref.address();
     auto* speed = client::feature::Manager::instance().find<Speed>();
     if (speed == nullptr || !speed->is_enabled() || actor == 0) {
@@ -29,9 +30,9 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
     }
     float input[2]{};
     float rotation[2]{};
-    const std::uintptr_t vector = sdk::entity::find_component(actor, kStateVector, kStateVectorSize);
-    if (vector == 0 || !sdk::actor::move_direction(actor, input) ||
-        !sdk::entity::read_floats(sdk::entity::find_component(actor, kActorRotation, kActorRotationSize), rotation,
+    const std::uintptr_t vector = sdk::entity::find_component(player_actor, kStateVector, kStateVectorSize);
+    if (vector == 0 || !sdk::actor::move_direction(player_actor, input) ||
+        !sdk::entity::read_floats(sdk::entity::find_component(player_actor, kActorRotation, kActorRotationSize), rotation,
                                   2)) {
         return;
     }
@@ -48,9 +49,9 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
                           (strafe * std::sin(yaw) + forward * std::cos(yaw)) * value};
     sdk::entity::write_bytes(vector + kStateVectorDelta, &motion[0], sizeof(float));
     sdk::entity::write_bytes(vector + kStateVectorDelta + 2 * sizeof(float), &motion[1], sizeof(float));
-    if (speed->bhop() && sdk::entity::has_component(actor, kOnGround)) {
+    if (speed->bhop() && sdk::entity::has_component(player_actor, kOnGround)) {
         float jump = 0.42F;
-        if (const auto boost = sdk::actor::effect(actor, sdk::actor::Effect::jump_boost)) {
+        if (const auto boost = sdk::actor::effect(player_actor, sdk::actor::Effect::jump_boost)) {
             jump += static_cast<float>(boost->amplifier + 1) * 0.1F;
         }
         sdk::entity::write_bytes(vector + kStateVectorDelta + sizeof(float), &jump, sizeof(jump));

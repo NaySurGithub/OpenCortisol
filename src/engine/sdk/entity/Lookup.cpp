@@ -2,6 +2,7 @@
 
 #include "engine/memory/Access.hpp"
 #include "engine/sdk/Layout.hpp"
+#include "engine/sdk/entity/Identifier.hpp"
 
 #include <array>
 #include <atomic>
@@ -23,6 +24,7 @@ constexpr std::uintptr_t kSparseBegin = layout::Lookup::SparseBegin;
 constexpr std::uintptr_t kSparseEnd = layout::Lookup::SparseEnd;
 constexpr std::uintptr_t kPackedPages = layout::Lookup::PackedPages;
 constexpr std::uint32_t kEntityMask = layout::Lookup::EntityMask;
+static_assert(kEntityMask == Identifier::index_mask);
 constexpr std::uint32_t kVersionMask = layout::Lookup::VersionMask;
 constexpr int kMaxChain = 64;
 constexpr std::uintptr_t kPackedCandidates[] = {0x20, 0x28, 0x30, 0x18};
@@ -131,10 +133,10 @@ bool sparse_index(std::uintptr_t storage, std::uint32_t identifier, std::uint32_
     return load_sparse(storage, view) && sparse_index(view, identifier, index);
 }
 
-bool dense_index(std::uintptr_t actor, std::uint32_t hash, std::uintptr_t& storage, std::uint32_t& index) {
+bool dense_index(Actor actor, std::uint32_t hash, std::uintptr_t& storage, std::uint32_t& index) {
     std::uintptr_t registry = 0;
     std::uint32_t identifier = 0;
-    return read(actor + kContextRegistry, registry) && read(actor + kContextIdentifier, identifier) &&
+    return actor && read(actor.address() + kContextRegistry, registry) && read(actor.address() + kContextIdentifier, identifier) &&
         storage_of(registry, hash, storage) && sparse_index(storage, identifier, index);
 }
 
@@ -221,38 +223,38 @@ bool read_floats(std::uintptr_t address, float* values, std::size_t count) {
     return memory::read(address, values, count * sizeof(float));
 }
 
-bool has_component(std::uintptr_t actor, std::uint32_t hash) {
+bool has_component(Actor actor, std::uint32_t hash) {
     std::uintptr_t storage = 0;
     std::uint32_t index = 0;
     return dense_index(actor, hash, storage, index);
 }
 
-std::uintptr_t find_component(std::uintptr_t actor, std::uint32_t hash, std::size_t size) {
+std::uintptr_t find_component(Actor actor, std::uint32_t hash, std::size_t size) {
     std::uintptr_t storage = 0;
     std::uint32_t index = 0;
     return dense_index(actor, hash, storage, index) ? component_at(storage, index, size) : 0;
 }
 
-std::uintptr_t find_component(std::uintptr_t actor, std::uint32_t identifier, std::uint32_t hash, std::size_t size) {
+std::uintptr_t find_component(Actor actor, std::uint32_t identifier, std::uint32_t hash, std::size_t size) {
     std::uintptr_t registry = 0;
     std::uintptr_t storage = 0;
     std::uint32_t index = 0;
-    if (!read(actor + kContextRegistry, registry) || !storage_of(registry, hash, storage) ||
+    if (!actor || !read(actor.address() + kContextRegistry, registry) || !storage_of(registry, hash, storage) ||
         !sparse_index(storage, identifier, index)) {
         return 0;
     }
     return component_at(storage, index, size);
 }
 
-bool has_component(std::uintptr_t actor, std::uint32_t identifier, std::uint32_t hash) {
+bool has_component(Actor actor, std::uint32_t identifier, std::uint32_t hash) {
     std::uintptr_t registry = 0;
     std::uintptr_t storage = 0;
     std::uint32_t index = 0;
-    return read(actor + kContextRegistry, registry) && storage_of(registry, hash, storage) &&
+    return actor && read(actor.address() + kContextRegistry, registry) && storage_of(registry, hash, storage) &&
         sparse_index(storage, identifier, index);
 }
 
-std::size_t each_with(std::uintptr_t actor, std::uint32_t owner_hash, std::uint32_t hash, std::size_t size,
+std::size_t each_with(Actor actor, std::uint32_t owner_hash, std::uint32_t hash, std::size_t size,
                       std::span<Found> out) {
     std::uintptr_t registry = 0;
     std::uint32_t self = 0;
@@ -261,7 +263,7 @@ std::size_t each_with(std::uintptr_t actor, std::uint32_t owner_hash, std::uint3
     std::uintptr_t begin = 0;
     std::uintptr_t end = 0;
     Storage view;
-    if (!read(actor + kContextRegistry, registry) || !read(actor + kContextIdentifier, self) ||
+    if (!actor || !read(actor.address() + kContextRegistry, registry) || !read(actor.address() + kContextIdentifier, self) ||
         !storage_of(registry, owner_hash, owners) || !storage_of(registry, hash, storage) ||
         !packed_of(owners, begin, end) || !load(storage, view)) {
         return 0;
@@ -314,9 +316,17 @@ std::uintptr_t component_in(std::uintptr_t registry, std::uint32_t identifier, s
     return component_at(storage, index, size);
 }
 
-std::uintptr_t registry_of(std::uintptr_t actor) {
+Identifier identifier_or(Actor actor, Identifier fallback) {
+    Identifier identifier;
+    if (!actor || !read(actor.address() + kContextIdentifier, identifier.raw)) {
+        return fallback;
+    }
+    return identifier;
+}
+
+std::uintptr_t registry_of(Actor actor) {
     std::uintptr_t registry = 0;
-    return actor != 0 && read(actor + kContextRegistry, registry) ? registry : 0;
+    return actor && read(actor.address() + kContextRegistry, registry) ? registry : 0;
 }
 
 }

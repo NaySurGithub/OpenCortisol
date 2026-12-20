@@ -1,3 +1,4 @@
+#include "engine/sdk/entity/Identifier.hpp"
 #include "modules/visual/chams/Inside.hpp"
 
 #include "engine/hook/Manager.hpp"
@@ -35,7 +36,7 @@ constexpr std::size_t kYawSize = 8;
 std::mutex part_mutex;
 Part part;
 
-rendering::world::humanoid::Pose pose_of(std::uintptr_t player, std::uint32_t identifier) {
+rendering::world::humanoid::Pose pose_of(sdk::Actor player, std::uint32_t identifier) {
     rendering::world::humanoid::Pose pose;
     float rotation[2]{};
     float yaw = 0.0F;
@@ -83,8 +84,7 @@ bool camera_inside(std::uintptr_t player) {
     const auto eye = rendering::world::latest_camera_eye(sdk::LocalPlayer::from_address(player));
     if (!eye)
         return false;
-    std::uint32_t self = 0;
-    sdk::entity::read_bytes(player + layout::Lookup::ContextIdentifier, &self, sizeof(self));
+    const auto self = sdk::entity::identifier_or(sdk::Actor::from_address(player), {}).raw;
     std::array<targeting::Target, targeting::max_targets> targets{};
     const std::size_t count = targeting::living(player, targets);
     for (std::size_t index = 0; index < count; ++index) {
@@ -96,7 +96,7 @@ bool camera_inside(std::uintptr_t player) {
             near &= eye->position[axis] > target.low[axis] - 0.3F && eye->position[axis] < target.high[axis] + 0.3F;
         if (!near)
             continue;
-        const auto pose = pose_of(player, target.identifier);
+        const auto pose = pose_of(sdk::Actor::from_address(player), target.identifier);
         float origin[3]{};
         float scale = 0.0F;
         rendering::world::humanoid::frame(target.low, target.high, origin, scale);

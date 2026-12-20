@@ -49,7 +49,7 @@ void Manual::release_rotation(std::uintptr_t player) {
     rendering::set_game_input_held(false);
     if (saved_slot_ != -1) {
         if (player != 0) {
-            sdk::actor::select_slot(player, saved_slot_);
+            sdk::actor::select_slot(sdk::Actor::from_address(player), saved_slot_);
         }
         saved_slot_ = -1;
     }
@@ -74,12 +74,12 @@ void Manual::set_state(std::uintptr_t player, State state) {
 }
 
 void Manual::select(std::uintptr_t player, int slot) {
-    const int selected = sdk::actor::selected_slot(player);
+    const int selected = sdk::actor::selected_slot(sdk::Actor::from_address(player));
     if (selected != slot) {
         if (saved_slot_ == -1) {
             saved_slot_ = selected;
         }
-        sdk::actor::select_slot(player, slot);
+        sdk::actor::select_slot(sdk::Actor::from_address(player), slot);
     }
 }
 
@@ -120,7 +120,7 @@ bool Manual::acquire(Context& context, const logic::block_in::Hit& hit) {
     }
     World& world = *context.world;
     if (crystal_base(world, hit.pos)) {
-        crystal_slot_ = sdk::actor::selected_slot(context.player);
+        crystal_slot_ = sdk::actor::selected_slot(sdk::Actor::from_address(context.player));
         const auto crystal = crystal_above(context, hit.pos);
         target_ = hit.pos;
         if (crystal) {
@@ -209,7 +209,7 @@ void Manual::placing_obsidian(Context& context) {
         return;
     }
     sdk::actor::HeldItem item;
-    if (obsidian_slot_ == -1 || !sdk::actor::hotbar_item(context.player, obsidian_slot_, item) ||
+    if (obsidian_slot_ == -1 || !sdk::actor::hotbar_item(sdk::Actor::from_address(context.player), obsidian_slot_, item) ||
         item.name.find("obsidian") == std::string::npos) {
         obsidian_slot_ = find_obsidian_slot(context.player);
         if (obsidian_slot_ == -1) {
@@ -224,7 +224,7 @@ void Manual::placing_obsidian(Context& context) {
             obsidian_facing_ = -1;
             obsidian_placed_ = false;
             if (crystal_slot_ != -1) {
-                sdk::actor::select_slot(context.player, crystal_slot_);
+                sdk::actor::select_slot(sdk::Actor::from_address(context.player), crystal_slot_);
             }
             set_state(context.player, State::placing_crystal);
         } else {
@@ -267,7 +267,7 @@ void Manual::tick(const CrystalAura& aura, Context& context) {
         if (!has_space(context, placement)) {
             return;
         }
-        crystal_slot_ = sdk::actor::selected_slot(context.player);
+        crystal_slot_ = sdk::actor::selected_slot(sdk::Actor::from_address(context.player));
         obsidian_slot_ = find_obsidian_slot(context.player);
         obsidian_support_ = hit.pos;
         obsidian_facing_ = hit.face;
@@ -317,7 +317,7 @@ void Manual::tick(const CrystalAura& aura, Context& context) {
         return;
     }
     if (state_ != State::placing_obsidian) {
-        crystal_slot_ = sdk::actor::selected_slot(context.player);
+        crystal_slot_ = sdk::actor::selected_slot(sdk::Actor::from_address(context.player));
     }
     if (state_ != State::idle) {
         // the reference lets go of the use key: the game's own held right click would place on its own

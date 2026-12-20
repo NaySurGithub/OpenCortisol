@@ -40,9 +40,10 @@ struct LegitState {
 LegitState legit;
 std::atomic<int> block_count{-1};
 int count_blocks(const Scaffold& scaffold, std::uintptr_t actor) {
+    const auto actor_ref = sdk::Actor::from_address(actor);
     if (scaffold.kind() == Scaffold::Kind::legit) {
         sdk::actor::HeldItem item;
-        return valid_block(scaffold, actor, sdk::actor::selected_slot(actor)) && sdk::actor::held_item(actor, item)
+        return valid_block(scaffold, actor, sdk::actor::selected_slot(actor_ref)) && sdk::actor::held_item(actor_ref, item)
             ? item.count
             : 0;
     }
@@ -92,7 +93,7 @@ bool tower_tick(const Scaffold& scaffold, const sdk::actor::View& player) {
         stop_tower();
         return false;
     }
-    if (!valid_block(scaffold, player.actor.address(), sdk::actor::selected_slot(player.actor.address()))) {
+    if (!valid_block(scaffold, player.actor.address(), sdk::actor::selected_slot(player.actor))) {
         const int slot = scaffold.auto_switch() ? find_block_slot(scaffold, player.actor.address()) : -1;
         if (slot == -1) {
             stop_tower();
@@ -125,7 +126,7 @@ bool can_activate(const Scaffold& scaffold, std::uintptr_t actor) {
     if (scaffold.kind() != Scaffold::Kind::legit) {
         return true;
     }
-    return !scaffold.whitelist() || sdk::actor::held_matches(actor, scaffold.whitelisted());
+    return !scaffold.whitelist() || sdk::actor::held_matches(sdk::Actor::from_address(actor), scaffold.whitelisted());
 }
 
 bool usable(const Scaffold& scaffold, const sdk::actor::View& player) {
@@ -233,7 +234,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float* delta_in) {
         release_rotation();
         cancel_task();
         restore_physical_input();
-        apply_input(sdk::actor::move_input_state(player.actor.address()));
+        apply_input(sdk::actor::move_input_state(player.actor));
         return;
     }
     if (tick_timer.passed(kTickMs)) {
@@ -263,12 +264,12 @@ void on_turn(sdk::LocalPlayer local_player_ref, float* delta_in) {
     } else if (scaffold->kind() == Scaffold::Kind::blatant) {
         blatant_frame(player);
     } else if (scaffold->kind() == Scaffold::Kind::legit && platform::input::held(platform::input::Action::use) &&
-               valid_block(*scaffold, player.actor.address(), sdk::actor::selected_slot(player.actor.address())) &&
+               valid_block(*scaffold, player.actor.address(), sdk::actor::selected_slot(player.actor)) &&
                placement_ready(player, cardinal_direction(player.yaw))) {
         use_item();
     }
     apply_rotation(player, delta);
-    apply_input(sdk::actor::move_input_state(player.actor.address()));
+    apply_input(sdk::actor::move_input_state(player.actor));
 }
 
 Detour render_hook;
@@ -278,7 +279,7 @@ void extract(void* first, void* second, void* third, void* fourth) {
     float yaw = 0.0F;
     float pitch = 0.0F;
     const std::uintptr_t rotation = head_override(actor, yaw, pitch)
-        ? sdk::entity::find_component(actor, sdk::entity::type_hash("ActorRotationComponent"), kRotationSize)
+        ? sdk::entity::find_component(sdk::Actor::from_address(actor), sdk::entity::type_hash("ActorRotationComponent"), kRotationSize)
         : 0;
     float saved[4]{};
     if (rotation == 0 || !sdk::entity::read_floats(rotation, saved, 4)) {
@@ -288,7 +289,7 @@ void extract(void* first, void* second, void* third, void* fourth) {
     const float head[4]{pitch, yaw, pitch, yaw};
     sdk::entity::write_bytes(rotation, head, sizeof(head));
     const std::uintptr_t head_rotation =
-        sdk::entity::find_component(actor, sdk::entity::type_hash("ActorHeadRotationComponent"), 8);
+        sdk::entity::find_component(sdk::Actor::from_address(actor), sdk::entity::type_hash("ActorHeadRotationComponent"), 8);
     float saved_head[2]{};
     const bool has_head = head_rotation != 0 && sdk::entity::read_floats(head_rotation, saved_head, 2);
     if (has_head) {

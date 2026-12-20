@@ -60,7 +60,7 @@ void start(const Freelook& freelook, std::uintptr_t player) {
     saved.clear();
     saved_perspective = sdk::options::perspective();
     std::array<sdk::entity::Found, kMaxCameras> cameras{};
-    const std::size_t count = sdk::entity::each_with(player, kDirectLook, kDirectLook, kDirectLookSize, cameras);
+    const std::size_t count = sdk::entity::each_with(sdk::Actor::from_address(player), kDirectLook, kDirectLook, kDirectLookSize, cameras);
     for (std::size_t index = 0; index < count; ++index) {
         Saved entry{cameras[index].component};
         if (!sdk::entity::read_floats(entry.component, entry.look, 2)) {

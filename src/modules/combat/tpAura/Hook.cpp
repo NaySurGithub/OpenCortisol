@@ -1,3 +1,4 @@
+#include "engine/sdk/entity/Identifier.hpp"
 #include "engine/hook/Manager.hpp"
 
 #include "modules/Manager.hpp"
@@ -60,13 +61,6 @@ std::mt19937& engine() {
     return generator;
 }
 
-std::uint32_t identifier_of(std::uintptr_t actor) {
-    std::uint32_t identifier = 0;
-    return actor != 0 && sdk::entity::read_bytes(actor + kContextIdentifier, &identifier, sizeof(identifier))
-        ? identifier
-        : 0;
-}
-
 // cps with up to one click either way, like the reference
 double fluctuated_cps(int cps) {
     return std::clamp(cps + std::uniform_real_distribution<double>(-1.0, 1.0)(engine()), 1.0, 255.0);
@@ -76,7 +70,7 @@ double fluctuated_cps(int cps) {
 const targeting::Target* pick_target(const TpAura& aura, std::uintptr_t player, const float* eye,
                                      const std::array<targeting::Target, targeting::max_targets>& targets,
                                      std::size_t count) {
-    const std::uint32_t self = identifier_of(player);
+    const std::uint32_t self = sdk::entity::identifier_or(sdk::Actor::from_address(player), {}).raw;
     const targeting::Target* nearest = nullptr;
     double best = aura.distance() * aura.distance();
     for (std::size_t index = 0; index < count; ++index) {
@@ -101,7 +95,7 @@ const targeting::Target* pick_target(const TpAura& aura, std::uintptr_t player, 
 
 // moves us there for real, the way the game moves a player: the position, last tick's position (so nothing is drawn
 // sliding back) and the box all shift together, and the motion stops
-void place(std::uintptr_t player, const double* eye) {
+void place(sdk::Actor player, const double* eye) {
     const std::uintptr_t vector = sdk::entity::find_component(player, kStateVector, kStateVectorSize);
     const std::uintptr_t shape = sdk::entity::find_component(player, kShape, kShapeSize);
     float values[9]{};
@@ -128,6 +122,7 @@ void stop() {
 }
 
 void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player_actor = sdk::as_actor(local_player_ref);
     const auto player = local_player_ref.address();
     TpAura* aura = module();
     if (aura == nullptr || player == 0) {
@@ -151,13 +146,13 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
         state.orbited_at = Clock::now();
     }
     float eye[3]{};
-    if (!sdk::entity::read_floats(sdk::entity::find_component(player, kStateVector, kStateVectorSize), eye, 3)) {
+    if (!sdk::entity::read_floats(sdk::entity::find_component(player_actor, kStateVector, kStateVectorSize), eye, 3)) {
         return;
     }
     std::array<targeting::Target, targeting::max_targets> targets{};
     const std::size_t count = targeting::living(player, targets);
     // with the item limit on, holding anything else leaves us where we are
-    const bool allowed_item = !aura->limit_to_items() || sdk::actor::held_matches(player, aura->allowed_items());
+    const bool allowed_item = !aura->limit_to_items() || sdk::actor::held_matches(player_actor, aura->allowed_items());
     const targeting::Target* target = allowed_item ? pick_target(*aura, player, eye, targets, count) : nullptr;
     if (target == nullptr) {
         state.target = 0;
@@ -176,9 +171,9 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
 
     // a hit lands from where the server last saw us, the orbit point of the tick before, within reach of the target
     if (now >= state.next_attack) {
-        if (const std::uintptr_t actor = sdk::actor::actor_of(sdk::as_actor(local_player_ref), target->identifier).address(); actor != 0) {
-            sdk::actor::attack(player, actor, center);
-            sdk::actor::swing(player);
+        if (const std::uintptr_t actor = sdk::actor::actor_of(player_actor, target->identifier).address(); actor != 0) {
+            sdk::actor::attack(player_actor, sdk::Actor::from_address(actor), center);
+            sdk::actor::swing(player_actor);
             state.next_attack = now +
                 std::chrono::duration_cast<Clock::duration>(
                                     std::chrono::duration<double>(1.0 / fluctuated_cps(aura->cps())));
@@ -197,7 +192,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
     (void)silent_rotation::set(&state, yaw, pitch, false);
     if (now - state.ticked_at >= kTick) {
         state.ticked_at = now;
-        place(player, destination);
+        place(player_actor, destination);
     }
 }
 

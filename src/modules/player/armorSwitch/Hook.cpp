@@ -142,7 +142,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
         state = {};
         return;
     }
-    if (sdk::actor::is_creative(player)) {
+    if (sdk::actor::is_creative(sdk::as_actor(local_player_ref))) {
         state = {};
         armor_switch->set_enabled(false);
         return;
@@ -160,7 +160,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
         return;
     }
     if (!state.open_requested && !screen_up) {
-        state.open_requested = sdk::ui::open_inventory(player);
+        state.open_requested = sdk::ui::open_inventory(local_player_ref);
         state.requested_at = now;
     }
 }

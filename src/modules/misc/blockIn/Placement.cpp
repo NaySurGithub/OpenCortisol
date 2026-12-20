@@ -233,7 +233,7 @@ const std::string& World::name(const Pos& pos) {
     if (found != names_.end()) {
         return found->second;
     }
-    const std::uintptr_t block = sdk::world::block_at(actor_, pos.x, pos.y, pos.z);
+    const std::uintptr_t block = sdk::world::block_at(sdk::LocalPlayer::from_address(actor_), pos.x, pos.y, pos.z);
     return names_.emplace(pos, block == 0 ? std::string() : sdk::world::block_name(block)).first->second;
 }
 

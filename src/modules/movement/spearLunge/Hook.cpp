@@ -56,8 +56,8 @@ void finish(std::uintptr_t player, bool restore) {
         platform::input::send(Action::attack, false);
     }
     if (restore && player != 0 && player == state.player && state.saved_slot >= 0 &&
-        sdk::actor::selected_slot(player) == state.spear_slot) {
-        sdk::actor::select_slot(player, state.saved_slot);
+        sdk::actor::selected_slot(sdk::Actor::from_address(player)) == state.spear_slot) {
+        sdk::actor::select_slot(sdk::Actor::from_address(player), state.saved_slot);
     }
     const auto cooldown = state.cooldown_until;
     const bool physical = state.physical_down;
@@ -68,6 +68,7 @@ void finish(std::uintptr_t player, bool restore) {
 }
 
 void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player_actor = sdk::as_actor(local_player_ref);
     const auto player = local_player_ref.address();
     if (player != state.player) {
         finish(0, false);
@@ -78,7 +79,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
     const bool physical = platform::input::held(Action::attack);
     if (player != 0 && physical && !state.physical_down && !state.attack_down) {
         sdk::actor::HeldItem held;
-        if (sdk::actor::held_item(player, held)) {
+        if (sdk::actor::held_item(player_actor, held)) {
             state.cooldown_until = std::max(state.cooldown_until, now + jab_cooldown(held.name));
         }
     }
@@ -103,10 +104,10 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
         }
         return;
     }
-    if (physical || now < state.cooldown_until || sdk::actor::has_flag(player, sdk::actor::flag::using_item)) return;
-    const auto hunger = sdk::actor::attribute(player, sdk::actor::Attribute::hunger);
-    if (!hunger || hunger->current < 6.0F || sdk::actor::in_liquid(player) ||
-        sdk::actor::has_flag(player, sdk::actor::flag::gliding)) {
+    if (physical || now < state.cooldown_until || sdk::actor::has_flag(player_actor, sdk::actor::flag::using_item)) return;
+    const auto hunger = sdk::actor::attribute(player_actor, sdk::actor::Attribute::hunger);
+    if (!hunger || hunger->current < 6.0F || sdk::actor::in_liquid(player_actor) ||
+        sdk::actor::has_flag(player_actor, sdk::actor::flag::gliding)) {
         finish(player, true);
         lunge->set_enabled(false);
         return;
@@ -114,20 +115,20 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
     if (state.spear_slot < 0) {
         for (int slot = 0; slot < sdk::actor::kHotbarSlots; ++slot) {
             sdk::actor::HeldItem item;
-            if (!sdk::actor::hotbar_item(player, slot, item) || !item.name.ends_with("_spear") ||
-                sdk::actor::enchant_level(player, slot, kLunge) <= 0) continue;
-            state.saved_slot = sdk::actor::selected_slot(player);
+            if (!sdk::actor::hotbar_item(player_actor, slot, item) || !item.name.ends_with("_spear") ||
+                sdk::actor::enchant_level(player_actor, slot, kLunge) <= 0) continue;
+            state.saved_slot = sdk::actor::selected_slot(player_actor);
             state.spear_slot = slot;
             state.jab_delay = jab_cooldown(item.name);
             state.selected_at = now;
-            sdk::actor::select_slot(player, slot);
+            sdk::actor::select_slot(player_actor, slot);
             return;
         }
         lunge->set_enabled(false);
         return;
     }
-    if (sdk::actor::selected_slot(player) != state.spear_slot ||
-        sdk::actor::enchant_level(player, state.spear_slot, kLunge) <= 0) {
+    if (sdk::actor::selected_slot(player_actor) != state.spear_slot ||
+        sdk::actor::enchant_level(player_actor, state.spear_slot, kLunge) <= 0) {
         finish(player, true);
         lunge->set_enabled(false);
         return;

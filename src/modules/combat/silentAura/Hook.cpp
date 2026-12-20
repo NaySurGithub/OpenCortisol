@@ -169,7 +169,7 @@ struct Look {
     float pitch = 0.0F;
 };
 
-bool read_look(std::uintptr_t player, Look& out) {
+bool read_look(sdk::Actor player, Look& out) {
     const std::uintptr_t vector = sdk::entity::find_component(player, kStateVector, kStateVectorSize);
     float rotation[2]{};
     if (!sdk::entity::read_floats(vector, out.eye, 3) ||
@@ -225,7 +225,7 @@ bool in_range(const SilentAura& aura, const Look& view, const Target& target) {
     return feet_distance(view, coords[0], coords[1], coords[2]) <= attack_range(aura);
 }
 
-bool hotbar_has_axe(std::uintptr_t player) {
+bool hotbar_has_axe(sdk::Actor player) {
     sdk::actor::HeldItem item;
     for (int slot = 0; slot < 9; ++slot) {
         if (sdk::actor::hotbar_item(player, slot, item) && item.count > 0 && item.name.ends_with("_axe")) {
@@ -236,7 +236,7 @@ bool hotbar_has_axe(std::uintptr_t player) {
 }
 
 // a player holding up a shield that faces us
-bool shielded(std::uintptr_t player, const Look& view, const Target& target) {
+bool shielded(sdk::Actor player, const Look& view, const Target& target) {
     if (!target.target.player || !sdk::actor::has_flag(player, target.target.identifier, sdk::actor::flag::blocking)) {
         return false;
     }
@@ -254,21 +254,22 @@ bool shielded(std::uintptr_t player, const Look& view, const Target& target) {
 }
 
 bool valid_target(const SilentAura& aura, std::uintptr_t player, const Look& view, const Target& target) {
+    const auto player_ref = sdk::Actor::from_address(player);
     if (!in_range(aura, view, target) || target.angle > static_cast<float>(aura.max_angle()) / 2.0F ||
         !targeting::allowed(player, target.target, aura.target_filter(), view.eye)) {
         return false;
     }
-    if (aura.shield_check() && shielded(player, view, target)) {
+    if (aura.shield_check() && shielded(player_ref, view, target)) {
         // HitSwap with an axe in the hotbar breaks the shield anyway
         const auto* hit_swap = client::feature::Manager::instance().find<client::feature::impl::player::HitSwap>();
-        if (hit_swap == nullptr || !hit_swap->is_enabled() || !hit_swap->axes() || !hotbar_has_axe(player)) {
+        if (hit_swap == nullptr || !hit_swap->is_enabled() || !hit_swap->axes() || !hotbar_has_axe(player_ref)) {
             return false;
         }
     }
-    return !aura.limit_to_items() || sdk::actor::held_matches(player, aura.allowed_items());
+    return !aura.limit_to_items() || sdk::actor::held_matches(player_ref, aura.allowed_items());
 }
 
-Target describe(std::uintptr_t player, const Look& view, const targeting::Target& found) {
+Target describe(sdk::Actor player, const Look& view, const targeting::Target& found) {
     Target target{found};
     float closest[3]{};
     float squared = 0.0F;
@@ -345,7 +346,7 @@ void update_target(const SilentAura& aura, std::uintptr_t player, const Look& vi
         if (found[index].identifier == self) {
             continue;
         }
-        Target target = describe(player, view, found[index]);
+        Target target = describe(sdk::Actor::from_address(player), view, found[index]);
         if (!valid_target(aura, player, view, target)) {
             continue;
         }
@@ -524,13 +525,13 @@ void advance_rotation(const SilentAura& aura, const Look& view) {
 }
 
 // the entity a click along that look lands on, inside vanilla reach and in front of any block
-std::optional<targeting::Target> mouse_over(std::uintptr_t player, const Look& view, float look_yaw, float look_pitch) {
+std::optional<targeting::Target> mouse_over(sdk::Actor player, const Look& view, float look_yaw, float look_pitch) {
     const float yaw = look_yaw / kRadians;
     const float pitch = look_pitch / kRadians;
     const float look[3]{-std::sin(yaw) * std::cos(pitch), -std::sin(pitch), std::cos(yaw) * std::cos(pitch)};
     sdk::actor::View eye_view;
     double block_distance = kBaseRange;
-    if (sdk::actor::read_view(sdk::Actor::from_address(player), eye_view)) {
+    if (sdk::actor::read_view(player, eye_view)) {
         const auto hit = logic::scaffold::raycast(eye_view, look_yaw, look_pitch, kBaseRange);
         if (hit.block) {
             block_distance =
@@ -539,11 +540,11 @@ std::optional<targeting::Target> mouse_over(std::uintptr_t player, const Look& v
         }
     }
     std::uint32_t self = 0;
-    if (!sdk::entity::read_bytes(player + kContextIdentifier, &self, sizeof(self))) {
+    if (!sdk::entity::read_bytes(player.address() + kContextIdentifier, &self, sizeof(self))) {
         return std::nullopt;
     }
     std::array<targeting::Target, targeting::max_targets> found{};
-    const std::size_t count = targeting::living(player, found);
+    const std::size_t count = targeting::living(player.address(), found);
     std::optional<targeting::Target> best;
     double best_distance = block_distance;
     for (std::size_t index = 0; index < count; ++index) {
@@ -575,9 +576,9 @@ std::optional<targeting::Target> mouse_over(std::uintptr_t player, const Look& v
     return best;
 }
 
-int hurt_time(std::uintptr_t actor) {
+int hurt_time(sdk::Actor actor) {
     std::int32_t value = 0;
-    return actor != 0 &&
+    return actor &&
             sdk::entity::read_bytes(sdk::entity::find_component(actor, kHurtTime, sizeof(value)), &value, sizeof(value))
         ? value
         : 0;
@@ -586,7 +587,7 @@ int hurt_time(std::uintptr_t actor) {
 // a hit while the target still has hurt time is thrown away by the server, and one sent before the last hit's hurt
 // event came back would land in that same window
 bool will_land(std::uintptr_t actor, std::uint32_t identifier) {
-    const int hurt = hurt_time(actor);
+    const int hurt = hurt_time(sdk::Actor::from_address(actor));
     if (state.unconfirmed == identifier) {
         if (hurt > kLandingHurtTime) {
             state.unconfirmed = 0;
@@ -606,6 +607,7 @@ bool can_attack() {
 
 // the built in clicker: a left click on the clicker's rhythm, landing on whatever the silent look is on
 void click(const SilentAura& aura, std::uintptr_t player, const Look& view) {
+    const auto player_ref = sdk::Actor::from_address(player);
     const long long now = now_ms();
     if (now < state.next_click) {
         return;
@@ -615,18 +617,18 @@ void click(const SilentAura& aura, std::uintptr_t player, const Look& view) {
     if (!can_attack()) {
         return;
     }
-    sdk::actor::swing(player);
+    sdk::actor::swing(player_ref);
     // the server checks the hit against the look it already has, the aim this tick only reaches it with the next
     // auth input
     float yaw = state.managed_yaw;
     float pitch = state.managed_pitch;
     (void)silent_rotation::last_sent(yaw, pitch);
-    const auto hit = mouse_over(player, view, yaw, pitch);
+    const auto hit = mouse_over(player_ref, view, yaw, pitch);
     if (!hit) {
         return;
     }
-    const std::uintptr_t target = sdk::actor::actor_of(sdk::Actor::from_address(player), hit->identifier).address();
-    if (will_land(target, hit->identifier) && sdk::actor::attack(player, target, hit->position)) {
+    const std::uintptr_t target = sdk::actor::actor_of(player_ref, hit->identifier).address();
+    if (will_land(target, hit->identifier) && sdk::actor::attack(player_ref, sdk::Actor::from_address(target), hit->position)) {
         state.unconfirmed = hit->identifier;
         state.attacked_at = Clock::now();
     }
@@ -638,7 +640,7 @@ bool handle_break_blocks(const SilentAura& aura, std::uintptr_t player) {
         Clock::now() - state.break_timer < std::chrono::duration<double, std::milli>(state.break_wait)) {
         return false;
     }
-    if (aura.break_blocks_whitelist() && !sdk::actor::held_matches(player, aura.block_break_items())) {
+    if (aura.break_blocks_whitelist() && !sdk::actor::held_matches(sdk::Actor::from_address(player), aura.block_break_items())) {
         return false;
     }
     logic::scaffold::Hit hit;
@@ -662,7 +664,7 @@ void publish(SilentAura& aura, std::uintptr_t player, const Look& view) {
         std::copy(state.target->delta, state.target->delta + 3, shown.delta);
         shown.ring_radius = box.player ? 0.7F : box.high[0] - box.low[0];
         const auto hit =
-            state.controller ? mouse_over(player, view, state.managed_yaw, state.managed_pitch) : std::nullopt;
+            state.controller ? mouse_over(sdk::Actor::from_address(player), view, state.managed_yaw, state.managed_pitch) : std::nullopt;
         shown.looking = hit && hit->identifier == box.identifier && in_range(aura, view, *state.target);
     }
     state.on_target = shown.looking;
@@ -675,7 +677,7 @@ void tick(SilentAura& aura, std::uintptr_t player, const Look& view) {
         reset_targeting();
         return;
     }
-    const bool dead = sdk::entity::has_component(player, kIsDead);
+    const bool dead = sdk::entity::has_component(sdk::Actor::from_address(player), kIsDead);
     if (aura.disable_on_death() && dead && !state.was_dead) {
         state.was_dead = true;
         reset_targeting();
@@ -706,7 +708,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
         return;
     }
     Look view;
-    if (!read_look(player, view)) {
+    if (!read_look(sdk::as_actor(local_player_ref), view)) {
         return;
     }
     const auto now = Clock::now();

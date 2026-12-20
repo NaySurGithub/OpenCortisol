@@ -111,11 +111,12 @@ bool healing_item(const AutoHeal& heal, const sdk::actor::HeldItem& item, int sl
     return heal.custom_items() && sdk::actor::item_matches(item, slot + 1, heal.healing_items());
 }
 
-bool has_effect(std::uintptr_t player, sdk::actor::Effect effect) {
+bool has_effect(sdk::Actor player, sdk::actor::Effect effect) {
     return sdk::actor::effect(player, effect).has_value();
 }
 
 bool healing_potion(const AutoHeal& heal, std::uintptr_t player, const sdk::actor::HeldItem& item, float health) {
+    const auto player_ref = sdk::Actor::from_address(player);
     if (item.count == 0 || item.name != "splash_potion") {
         return false;
     }
@@ -123,18 +124,18 @@ bool healing_potion(const AutoHeal& heal, std::uintptr_t player, const sdk::acto
     if (one_of(item.aux, kHealing) && below) {
         return true;
     }
-    if (one_of(item.aux, kSpeed) && heal.speed() && !has_effect(player, sdk::actor::Effect::speed)) {
+    if (one_of(item.aux, kSpeed) && heal.speed() && !has_effect(player_ref, sdk::actor::Effect::speed)) {
         return true;
     }
     return one_of(item.aux, kRegeneration) && heal.regen() && below &&
-        !has_effect(player, sdk::actor::Effect::regeneration);
+        !has_effect(player_ref, sdk::actor::Effect::regeneration);
 }
 
-bool hotbar(std::uintptr_t player, int slot, sdk::actor::HeldItem& item) {
+bool hotbar(sdk::Actor player, int slot, sdk::actor::HeldItem& item) {
     return sdk::actor::hotbar_item(player, slot, item) && item.count > 0 && !item.name.empty() && item.name != "air";
 }
 
-bool inventory(std::uintptr_t player, int slot, sdk::actor::HeldItem& item) {
+bool inventory(sdk::Actor player, int slot, sdk::actor::HeldItem& item) {
     return sdk::actor::inventory_item(player, kHotbarSlots + slot, item) && item.count > 0 && !item.name.empty() &&
         item.name != "air";
 }
@@ -142,12 +143,13 @@ bool inventory(std::uintptr_t player, int slot, sdk::actor::HeldItem& item) {
 // the inventory first, then the hotbar, like the java container's slot order. the first potion found is the one:
 // without Replace nothing is thrown, otherwise it's moved into the refill slot (and thrown once it's there)
 int potion_slot(const AutoHeal& heal, std::uintptr_t player, float health) {
+    const auto player_ref = sdk::Actor::from_address(player);
     sdk::actor::HeldItem item;
     const int refill = heal.refill_slot();
     for (int slot = 0; slot < kInventorySlots + kHotbarSlots; ++slot) {
         const bool in_hotbar = slot >= kInventorySlots;
         const int index = in_hotbar ? slot - kInventorySlots : slot;
-        if (!(in_hotbar ? hotbar(player, index, item) : inventory(player, index, item)) ||
+        if (!(in_hotbar ? hotbar(player_ref, index, item) : inventory(player_ref, index, item)) ||
             !healing_potion(heal, player, item, health)) {
             continue;
         }
@@ -209,32 +211,33 @@ std::optional<container::Move> plan_move(const AutoHeal& heal, void* controller)
 
 // whether the inventory needs opening for bowls or Replace, from the player's own inventory
 bool wants_inventory(const AutoHeal& heal, std::uintptr_t player) {
+    const auto player_ref = sdk::Actor::from_address(player);
     if (state.potion_move) {
         return true;
     }
     sdk::actor::HeldItem item;
     if (heal.soup() && heal.bowl_mode() == AutoHeal::BowlMode::stack) {
         sdk::actor::HeldItem stack;
-        const bool stacked = inventory(player, heal.bowl_slot(), stack) && stack.name == "bowl";
+        const bool stacked = inventory(player_ref, heal.bowl_slot(), stack) && stack.name == "bowl";
         for (int slot = 0; slot < kHotbarSlots; ++slot) {
-            if (hotbar(player, slot, item) && item.name == "bowl") {
+            if (hotbar(player_ref, slot, item) && item.name == "bowl") {
                 return true;
             }
         }
         for (int slot = 0; slot < kInventorySlots && !stacked; ++slot) {
-            if (slot != heal.bowl_slot() && inventory(player, slot, item) && item.name == "bowl") {
+            if (slot != heal.bowl_slot() && inventory(player_ref, slot, item) && item.name == "bowl") {
                 return true;
             }
         }
     }
     if (heal.soup() && heal.bowl_mode() == AutoHeal::BowlMode::throw_bowls) {
         for (int slot = 0; slot < kHotbarSlots; ++slot) {
-            if (hotbar(player, slot, item) && item.name == "bowl") {
+            if (hotbar(player_ref, slot, item) && item.name == "bowl") {
                 return true;
             }
         }
         for (int slot = 0; slot < kInventorySlots; ++slot) {
-            if (inventory(player, slot, item) && item.name == "bowl") {
+            if (inventory(player_ref, slot, item) && item.name == "bowl") {
                 return true;
             }
         }
@@ -242,10 +245,10 @@ bool wants_inventory(const AutoHeal& heal, std::uintptr_t player) {
     if (heal.replace()) {
         bool empty_hotbar = false;
         for (int slot = 0; slot < kHotbarSlots; ++slot) {
-            empty_hotbar = empty_hotbar || !hotbar(player, slot, item);
+            empty_hotbar = empty_hotbar || !hotbar(player_ref, slot, item);
         }
         for (int slot = 0; slot < kInventorySlots && empty_hotbar; ++slot) {
-            if (inventory(player, slot, item) && healing_item(heal, item, -1)) {
+            if (inventory(player_ref, slot, item) && healing_item(heal, item, -1)) {
                 return true;
             }
         }
@@ -295,12 +298,13 @@ void on_screen(void* controller) {
     finish_inventory(controller);
 }
 
-void start_legit(std::uintptr_t player, int slot) {
+void start_legit(sdk::Actor player, int slot) {
     state.legit = {Phase::release_held, slot, sdk::actor::selected_slot(player), false, Clock::now()};
 }
 
 // select, let go of a held use, press use for a tick, wait the swap delay, select back
 void step_legit(const AutoHeal& heal, std::uintptr_t player) {
+    const auto player_ref = sdk::Actor::from_address(player);
     LegitUse& use = state.legit;
     const auto now = Clock::now();
     if (now < use.next) {
@@ -308,7 +312,7 @@ void step_legit(const AutoHeal& heal, std::uintptr_t player) {
     }
     switch (use.phase) {
     case Phase::release_held:
-        sdk::actor::select_slot(player, use.slot);
+        sdk::actor::select_slot(player_ref, use.slot);
         if (platform::input::held(Action::use)) {
             platform::input::send(Action::use, false);
             use.released_held = true;
@@ -329,7 +333,7 @@ void step_legit(const AutoHeal& heal, std::uintptr_t player) {
         break;
     }
     case Phase::swap_back:
-        sdk::actor::select_slot(player, use.previous);
+        sdk::actor::select_slot(player_ref, use.previous);
         if (platform::input::held(Action::use)) {
             platform::input::send(Action::use, true);
         }
@@ -341,8 +345,9 @@ void step_legit(const AutoHeal& heal, std::uintptr_t player) {
 }
 
 void heal_tick(const AutoHeal& heal, std::uintptr_t player) {
+    const auto player_ref = sdk::Actor::from_address(player);
     const auto now = Clock::now();
-    const auto value = sdk::actor::attribute(player, sdk::actor::Attribute::health);
+    const auto value = sdk::actor::attribute(player_ref, sdk::actor::Attribute::health);
     if (!value) {
         return;
     }
@@ -352,14 +357,14 @@ void heal_tick(const AutoHeal& heal, std::uintptr_t player) {
     // potions, silent only: armed this tick (the auth packet looks down), thrown the next
     if (heal.potions()) {
         if (state.potion_step == 1) {
-            sdk::actor::select_slot(player, state.potion_slot);
+            sdk::actor::select_slot(player_ref, state.potion_slot);
             platform::input::send(Action::use, true);
             state.potion_step = 2;
             return;
         }
         if (state.potion_step == 2) {
             platform::input::send(Action::use, false);
-            sdk::actor::select_slot(player, state.silent_back);
+            sdk::actor::select_slot(player_ref, state.silent_back);
             state.silent_back = -1;
             state.potion_step = 0;
             state.potion_slot = -1;
@@ -369,14 +374,14 @@ void heal_tick(const AutoHeal& heal, std::uintptr_t player) {
         }
         const float threshold = static_cast<float>(heal.health());
         const bool needs =
-            ((health <= threshold && (!heal.regen() || !has_effect(player, sdk::actor::Effect::regeneration))) ||
-             (heal.speed() && !has_effect(player, sdk::actor::Effect::speed)) ||
-             (heal.resistance() && !has_effect(player, sdk::actor::Effect::resistance))) &&
-            sdk::entity::has_component(player, kOnGround);
+            ((health <= threshold && (!heal.regen() || !has_effect(player_ref, sdk::actor::Effect::regeneration))) ||
+             (heal.speed() && !has_effect(player_ref, sdk::actor::Effect::speed)) ||
+             (heal.resistance() && !has_effect(player_ref, sdk::actor::Effect::resistance))) &&
+            sdk::entity::has_component(player_ref, kOnGround);
         const int slot = potion_slot(heal, player, health);
         if (slot != -1 && needs && timer) {
             state.potion_slot = slot;
-            state.silent_back = sdk::actor::selected_slot(player);
+            state.silent_back = sdk::actor::selected_slot(player_ref);
             state.potion_step = 1;
             force_pitch = true;
             return;
@@ -385,7 +390,7 @@ void heal_tick(const AutoHeal& heal, std::uintptr_t player) {
 
     if (state.silent_back != -1) {
         platform::input::send(Action::use, false);
-        sdk::actor::select_slot(player, state.silent_back);
+        sdk::actor::select_slot(player_ref, state.silent_back);
         state.silent_back = -1;
     }
     const auto max = std::max(value->max, 1.0F);
@@ -395,14 +400,14 @@ void heal_tick(const AutoHeal& heal, std::uintptr_t player) {
     }
     sdk::actor::HeldItem item;
     for (int slot = 0; slot < kHotbarSlots; ++slot) {
-        if (!hotbar(player, slot, item) || !healing_item(heal, item, slot)) {
+        if (!hotbar(player_ref, slot, item) || !healing_item(heal, item, slot)) {
             continue;
         }
         if (heal.mode() == AutoHeal::UseMode::legit) {
-            start_legit(player, slot);
+            start_legit(player_ref, slot);
         } else {
-            state.silent_back = sdk::actor::selected_slot(player);
-            sdk::actor::select_slot(player, slot);
+            state.silent_back = sdk::actor::selected_slot(player_ref);
+            sdk::actor::select_slot(player_ref, slot);
             platform::input::send(Action::use, true);
         }
         state.used_at = now;
@@ -448,7 +453,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
     }
     heal_tick(*heal, player);
     if (state.legit.phase == Phase::idle && state.silent_back == -1 && state.potion_step == 0 &&
-        wants_inventory(*heal, player) && sdk::ui::open_inventory(player)) {
+        wants_inventory(*heal, player) && sdk::ui::open_inventory(local_player_ref)) {
         state.opened = true;
         state.opened_at = now;
         set_hiding(heal->mode() == AutoHeal::UseMode::silent);

@@ -120,7 +120,7 @@ std::string type_name(std::uintptr_t actor) {
     return type;
 }
 
-bool read_box(std::uintptr_t player, std::uint32_t identifier, float* box) {
+bool read_box(sdk::Actor player, std::uint32_t identifier, float* box) {
     return identifier == 0
         ? sdk::entity::read_floats(sdk::entity::find_component(player, kShape, kShapeSize), box, 6)
         : sdk::entity::read_floats(sdk::entity::find_component(player, identifier, kShape, kShapeSize), box, 6);
@@ -157,7 +157,7 @@ std::string strength_label(const NameTags& tags, std::uintptr_t player, std::uin
     double ours = targeting::weapon_value(player, self);
     if (tags.calculate_effects()) {
         // the amplifier, not the level, scales it: strength I counts as nothing, like the original
-        if (const auto strength = sdk::actor::effect(player, static_cast<sdk::actor::Effect>(kStrength));
+        if (const auto strength = sdk::actor::effect(sdk::Actor::from_address(player), static_cast<sdk::actor::Effect>(kStrength));
             strength && strength->duration > 0) {
             ours *= 1.375 * strength->amplifier;
         }
@@ -188,7 +188,7 @@ std::string friend_label(std::string_view tag, const client::friends::Friend& en
     return label;
 }
 
-std::string health_text(std::uintptr_t actor) {
+std::string health_text(sdk::Actor actor) {
     const auto health = sdk::actor::attribute(actor, sdk::actor::Attribute::health);
     if (!health || health->max <= 0.0F) {
         return {};
@@ -199,7 +199,7 @@ std::string health_text(std::uintptr_t actor) {
     return " " + section(color) + half_steps(hearts);
 }
 
-std::string absorption_text(std::uintptr_t actor) {
+std::string absorption_text(sdk::Actor actor) {
     const auto absorption = sdk::actor::attribute(actor, sdk::actor::Attribute::absorption);
     return absorption && absorption->current > 0.0F ? " " + section('6') + half_steps(absorption->current)
                                                     : std::string();
@@ -207,7 +207,9 @@ std::string absorption_text(std::uintptr_t actor) {
 
 void build(const NameTags& tags, std::uintptr_t player, std::uint32_t self, const targeting::Target& target,
            std::uintptr_t actor, bool is_player, const Options& options, NameTags::Shown& tag) {
-    const std::string server_tag = sdk::actor::name_tag(sdk::Actor::from_address(actor));
+    const auto actor_ref = sdk::Actor::from_address(actor);
+    const auto player_ref = sdk::Actor::from_address(player);
+    const std::string server_tag = sdk::actor::name_tag(actor_ref);
     const std::string shown_name = server_tag.empty() ? type_name(actor) : server_tag;
     std::string text = section('a') + section('r') + shown_name;
     const auto settings = client::friends::settings();
@@ -222,22 +224,22 @@ void build(const NameTags& tags, std::uintptr_t player, std::uint32_t self, cons
         text = section('a') + "[" + section('f') + std::to_string(static_cast<int>(tag.distance)) + section('a') + "]" +
             section('r') + " " + text;
     }
-    if (is_player && sdk::actor::is_creative(actor)) {
+    if (is_player && sdk::actor::is_creative(actor_ref)) {
         text = section('a') + "[C] " + section('r') + text;
     }
     // bedrock servers never send another player's health or absorption, so players skip both
     if (options.health && !is_player) {
-        text += health_text(actor);
+        text += health_text(actor_ref);
     }
     if (options.effects && !is_player) {
-        text += absorption_text(actor);
+        text += absorption_text(actor_ref);
     }
     if (options.strength) {
         text += " " + strength_label(tags, player, self, target.identifier);
     }
     tag.text = text;
 
-    const bool sneaking = sdk::actor::has_flag(player, target.identifier, sdk::actor::flag::sneaking);
+    const bool sneaking = sdk::actor::has_flag(player_ref, target.identifier, sdk::actor::flag::sneaking);
     tag.background = sneaking ? IM_COL32(115, 0, 4, 128) : IM_COL32(20, 20, 20, 128);
     tag.border = tag.background;
     ImU32 color = IM_COL32(255, 255, 255, 255);
@@ -255,13 +257,13 @@ void build(const NameTags& tags, std::uintptr_t player, std::uint32_t self, cons
     if (murder_finder::is_murderer(target.identifier)) {
         color = IM_COL32(0xFF, 0x16, 0x16, 255);
     }
-    if (sdk::actor::has_flag(player, target.identifier, sdk::actor::flag::invisible)) {
+    if (sdk::actor::has_flag(player_ref, target.identifier, sdk::actor::flag::invisible)) {
         color = IM_COL32(0x00, 0xFF, 0xFA, 255);
     }
     tag.text_color = color;
 
     if (options.effects) {
-        tag.effects = sdk::actor::effects(actor);
+        tag.effects = sdk::actor::effects(actor_ref);
     }
     if (options.equipment && is_player) {
         tag.held = read_item(targeting::hand_stack(player, target.identifier, 0));
@@ -276,12 +278,13 @@ void build(const NameTags& tags, std::uintptr_t player, std::uint32_t self, cons
 }
 
 std::vector<NameTags::Shown> collect(const NameTags& tags, std::uintptr_t player) {
+    const auto player_ref = sdk::Actor::from_address(player);
     std::vector<NameTags::Shown> shown;
     float eye[3]{};
     float own_box[6]{};
     std::uint32_t self = 0;
-    if (!sdk::entity::read_floats(sdk::entity::find_component(player, kStateVector, kStateVectorSize), eye, 3) ||
-        !read_box(player, 0, own_box) || !sdk::entity::read_bytes(player + kContextIdentifier, &self, sizeof(self))) {
+    if (!sdk::entity::read_floats(sdk::entity::find_component(player_ref, kStateVector, kStateVectorSize), eye, 3) ||
+        !read_box(player_ref, 0, own_box) || !sdk::entity::read_bytes(player + kContextIdentifier, &self, sizeof(self))) {
         return shown;
     }
     std::array<targeting::Target, targeting::max_targets> targets{};
@@ -295,7 +298,7 @@ std::vector<NameTags::Shown> collect(const NameTags& tags, std::uintptr_t player
         }
         std::uint64_t runtime_id = 0;
         if (sdk::entity::read_bytes(
-                sdk::entity::find_component(player, target.identifier, kRuntimeId, sizeof(runtime_id)), &runtime_id,
+                sdk::entity::find_component(player_ref, target.identifier, kRuntimeId, sizeof(runtime_id)), &runtime_id,
                 sizeof(runtime_id)) &&
             sdk::network::is_fake_player(runtime_id)) {
             continue;
@@ -305,7 +308,7 @@ std::vector<NameTags::Shown> collect(const NameTags& tags, std::uintptr_t player
         const bool bot = tags.hide_bots() && (rebuild ? targeting::is_bot(player, target, eye) : cached->second.bot);
         if (bot ||
             (tags.ignore_invisibles() &&
-             sdk::actor::has_flag(player, target.identifier, sdk::actor::flag::invisible))) {
+             sdk::actor::has_flag(player_ref, target.identifier, sdk::actor::flag::invisible))) {
             seen[target.identifier] = Cached{{}, {}, 0, bot};
             continue;
         }
@@ -345,7 +348,7 @@ std::vector<NameTags::Shown> collect(const NameTags& tags, std::uintptr_t player
         tag.identifier = target.identifier;
         float state[9]{};
         if (sdk::entity::read_floats(
-                sdk::entity::find_component(player, target.identifier, kStateVector, kStateVectorSize), state, 9)) {
+                sdk::entity::find_component(player_ref, target.identifier, kStateVector, kStateVectorSize), state, 9)) {
             for (int axis = 0; axis < 3; ++axis) {
                 tag.position[axis] = state[axis];
                 tag.delta[axis] = state[axis] - state[axis + 3];
@@ -358,7 +361,7 @@ std::vector<NameTags::Shown> collect(const NameTags& tags, std::uintptr_t player
         const int whole_distance = static_cast<int>(tag.distance);
         if (rebuild || cached->second.options != options ||
             (options.distance && cached->second.distance != whole_distance)) {
-            build(tags, player, self, target, sdk::actor::actor_of(sdk::Actor::from_address(player), target.identifier).address(), target.player, options,
+            build(tags, player, self, target, sdk::actor::actor_of(player_ref, target.identifier).address(), target.player, options,
                   tag);
         } else {
             const NameTags::Shown& old = cached->second.tag;
@@ -408,9 +411,9 @@ bool keep_tag(std::uintptr_t tag) {
     if (tags == nullptr || !sdk::entity::read_floats(tag + name_tag::tag_position, position, 3)) {
         return true;
     }
-    const std::uintptr_t actor = sdk::actor::actor_at(position[0], position[2], kTagTolerance);
+    const auto actor = sdk::actor::actor_at(position[0], position[2], kTagTolerance);
     std::uint32_t identifier = 0;
-    return actor == 0 || !sdk::entity::read_bytes(actor + kContextIdentifier, &identifier, sizeof(identifier)) ||
+    return !actor || !sdk::entity::read_bytes(actor.address() + kContextIdentifier, &identifier, sizeof(identifier)) ||
         !tags->shows(identifier);
 }
 

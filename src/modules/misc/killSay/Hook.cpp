@@ -123,19 +123,20 @@ void killed(const KillSay& kill_say, const Victim& victim) {
 
 // every hit we land: who it was, so their death can be told apart from anyone else's
 void on_attack(std::uintptr_t, std::uintptr_t target) {
+    const auto target_ref = sdk::Actor::from_address(target);
     if (module() == nullptr || target == 0) {
         return;
     }
     Victim victim;
     // hits on a body already dead aren't a fight
     if (!sdk::entity::read_bytes(target + kContextIdentifier, &victim.identifier, sizeof(victim.identifier)) ||
-        sdk::entity::has_component(target, kIsDead)) {
+        sdk::entity::has_component(target_ref, kIsDead)) {
         return;
     }
-    (void)sdk::entity::read_bytes(sdk::entity::find_component(target, kRuntimeId, sizeof(victim.runtime_id)),
+    (void)sdk::entity::read_bytes(sdk::entity::find_component(target_ref, kRuntimeId, sizeof(victim.runtime_id)),
                                   &victim.runtime_id, sizeof(victim.runtime_id));
-    victim.player = sdk::entity::has_component(target, kPlayer);
-    victim.name = clean_name(sdk::actor::name_tag(sdk::Actor::from_address(target)));
+    victim.player = sdk::entity::has_component(target_ref, kPlayer);
+    victim.name = clean_name(sdk::actor::name_tag(target_ref));
     victim.hit_at = Clock::now();
     std::lock_guard lock(state_mutex);
     if (recently_killed(victim.identifier)) {
@@ -187,6 +188,7 @@ bool on_receive(int id, std::uintptr_t packet) {
 
 // a victim the client itself already sees dead (some servers never send the death event), and the queued messages
 void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player_actor = sdk::as_actor(local_player_ref);
     const auto player = local_player_ref.address();
     const KillSay* kill_say = module();
     std::lock_guard lock(state_mutex);
@@ -206,7 +208,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
             if (targets[index].player) {
                 players.emplace_back(
                     targets[index].identifier,
-                    clean_name(sdk::actor::name_tag(sdk::actor::actor_of(sdk::as_actor(local_player_ref), targets[index].identifier))));
+                    clean_name(sdk::actor::name_tag(sdk::actor::actor_of(player_actor, targets[index].identifier))));
             }
         }
     }
@@ -214,7 +216,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
         if (now - victim.hit_at > kKillWindow) {
             return true;
         }
-        if (sdk::entity::has_component(player, victim.identifier, kIsDead)) {
+        if (sdk::entity::has_component(player_actor, victim.identifier, kIsDead)) {
             killed(*kill_say, victim);
             return true;
         }
@@ -226,9 +228,9 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
             return true;
         }
         float position[3]{};
-        const std::uintptr_t actor = sdk::actor::actor_of(sdk::as_actor(local_player_ref), victim.identifier).address();
+        const std::uintptr_t actor = sdk::actor::actor_of(player_actor, victim.identifier).address();
         if (actor == 0 ||
-            !sdk::entity::read_floats(sdk::entity::find_component(actor, kStateVector, kStateVectorSize), position,
+            !sdk::entity::read_floats(sdk::entity::find_component(sdk::Actor::from_address(actor), kStateVector, kStateVectorSize), position,
                                       3)) {
             killed(*kill_say, victim);
             return true;

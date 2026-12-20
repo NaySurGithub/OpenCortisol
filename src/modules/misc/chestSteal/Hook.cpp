@@ -106,7 +106,7 @@ bool is_chest(void* controller, std::uintptr_t player) {
     if (!container::block_position(controller, position)) {
         return false;
     }
-    std::string name = sdk::world::block_name(sdk::world::block_at(player, position[0], position[1], position[2]));
+    std::string name = sdk::world::block_name(sdk::world::block_at(sdk::LocalPlayer::from_address(player), position[0], position[1], position[2]));
     for (const std::string_view prefix : {"tile.", "minecraft:"}) {
         if (name.starts_with(prefix)) {
             name.erase(0, prefix.size());
@@ -115,7 +115,7 @@ bool is_chest(void* controller, std::uintptr_t player) {
     return std::string_view(name).ends_with("chest");
 }
 
-bool inventory_full(std::uintptr_t player) {
+bool inventory_full(sdk::Actor player) {
     for (int slot = 0; slot < kInventorySlots; ++slot) {
         sdk::actor::HeldItem item;
         if (!sdk::actor::inventory_item(player, slot, item)) {
@@ -182,7 +182,7 @@ void queue(const ChestSteal& steal, void* controller, std::uintptr_t player) {
     if (steal.best_only()) {
         for (int slot = 0; slot < kInventorySlots; ++slot) {
             sdk::actor::HeldItem item;
-            if (!sdk::actor::inventory_item(player, slot, item) || item.count == 0) {
+            if (!sdk::actor::inventory_item(sdk::Actor::from_address(player), slot, item) || item.count == 0) {
                 continue;
             }
             const std::string_view kind = gear_kind(item.name);
@@ -256,7 +256,7 @@ void steal(void* controller) {
         state.click_wait = chest_steal->click_delay() + 200.0;
         state.action_wait = chest_steal->click_delay() + 200.0;
     };
-    if (!chest_steal->keep_open() && inventory_full(player)) {
+    if (!chest_steal->keep_open() && inventory_full(sdk::Actor::from_address(player))) {
         state.acted_at = Clock::now();
         begin_close();
         return;

@@ -40,7 +40,7 @@ void NewChunks::settle(std::uintptr_t player) {
     constexpr int kPerCall = 1;
     if (player == 0)
         return;
-    engine::sdk::world::BlockReader reader(player);
+    engine::sdk::world::BlockReader reader(engine::sdk::LocalPlayer::from_address(player));
     std::lock_guard lock(mutex_);
     int done = 0;
     for (auto& [packed, chunk] : chunks_) {

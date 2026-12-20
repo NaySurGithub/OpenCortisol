@@ -1,3 +1,4 @@
+#include "engine/sdk/entity/Identifier.hpp"
 #include "modules/combat/aimAssist/Hook.hpp"
 
 #include "engine/hook/Manager.hpp"
@@ -126,19 +127,18 @@ bool allowed(std::uintptr_t player, const AimAssist& assist, const targeting::Ta
     return result;
 }
 
-bool find_aim(std::uintptr_t player, const AimAssist& assist, float yaw, float pitch, Aim& out) {
+bool find_aim(sdk::Actor player, const AimAssist& assist, float yaw, float pitch, Aim& out) {
     float position[3]{};
     if (!sdk::entity::read_floats(sdk::entity::find_component(player, kStateVector, kStateVectorSize), position, 3)) {
         return false;
     }
     std::array<targeting::Target, targeting::max_targets> targets{};
-    const std::size_t count = targeting::living(player, targets);
+    const std::size_t count = targeting::living(player.address(), targets);
     const float yaw_radians = yaw / kRadians;
     const float pitch_radians = pitch / kRadians;
     const float look[3]{-std::sin(yaw_radians) * std::cos(pitch_radians), -std::sin(pitch_radians),
                         std::cos(yaw_radians) * std::cos(pitch_radians)};
-    std::uint32_t self = 0;
-    sdk::entity::read_bytes(player + kContextIdentifier, &self, sizeof(self));
+    const auto self = sdk::entity::identifier_or(player, {}).raw;
     const float limit = static_cast<float>(assist.distance());
     const float half_angle = static_cast<float>(assist.max_angle()) * 0.5F;
     float best = 1.0e9F;
@@ -177,7 +177,7 @@ bool find_aim(std::uintptr_t player, const AimAssist& assist, float yaw, float p
         }
         const float score = assist.target_mode() == AimAssist::TargetMode::distance ? distance : std::abs(yaw_error);
         const float bias = assist.adaptive() && target.identifier == adaptive_target ? -1.0e6F : 0.0F;
-        if (score + bias >= best || !allowed(player, assist, target, position)) {
+        if (score + bias >= best || !allowed(player.address(), assist, target, position)) {
             continue;
         }
         best = score + bias;
@@ -194,7 +194,7 @@ struct Interpolated {
 
 std::unordered_map<std::uint32_t, Interpolated> interpolation;
 
-bool interpolate(std::uintptr_t player, std::uint32_t identifier, bool self, float* out) {
+bool interpolate(sdk::Actor player, std::uint32_t identifier, bool self, float* out) {
     float raw[6]{};
     const std::uintptr_t state = self ? sdk::entity::find_component(player, kStateVector, kStateVectorSize)
                                       : sdk::entity::find_component(player, identifier, kStateVector, kStateVectorSize);
@@ -217,7 +217,7 @@ bool interpolate(std::uintptr_t player, std::uint32_t identifier, bool self, flo
     return true;
 }
 
-bool breaking_block(std::uintptr_t player, const AimAssist& assist, const float* rotation) {
+bool breaking_block(sdk::Actor player, const AimAssist& assist, const float* rotation) {
     if (!platform::input::down(platform::input::Action::attack)) {
         return false;
     }
@@ -231,7 +231,7 @@ bool breaking_block(std::uintptr_t player, const AimAssist& assist, const float*
     const float pitch = rotation[0] / kRadians;
     const float yaw = rotation[1] / kRadians;
     const float look[3]{-std::sin(yaw) * std::cos(pitch), -std::sin(pitch), std::cos(yaw) * std::cos(pitch)};
-    const sdk::world::BlockReader reader(player);
+    const sdk::world::BlockReader reader(sdk::LocalPlayer::from_address(player.address()));
     for (float travelled = kBreakStep; travelled < kBreakReach; travelled += kBreakStep) {
         if (sdk::world::solid_at(reader, static_cast<int>(std::floor(eye[0] + look[0] * travelled)),
                                  static_cast<int>(std::floor(eye[1] + look[1] * travelled)),
@@ -242,7 +242,7 @@ bool breaking_block(std::uintptr_t player, const AimAssist& assist, const float*
     return false;
 }
 
-void run_adaptive(std::uintptr_t player, const AimAssist& assist, const Aim& aim, const float* rotation, float elapsed,
+void run_adaptive(sdk::Actor player, const AimAssist& assist, const Aim& aim, const float* rotation, float elapsed,
                   float* delta) {
     if (aim.identifier != adaptive_target) {
         adaptive.reset();
@@ -258,15 +258,19 @@ void run_adaptive(std::uintptr_t player, const AimAssist& assist, const Aim& aim
     }
     float target_now[3]{};
     float shift[3]{};
+    const auto target_state = sdk::entity::find_component(player, aim.identifier, kStateVector, kStateVectorSize);
     if (interpolate(player, aim.identifier, false, target_now)) {
         float raw[3]{};
-        sdk::entity::read_floats(sdk::entity::find_component(player, aim.identifier, kStateVector, kStateVectorSize),
-                                 raw, 3);
+        if (!sdk::entity::read_floats(target_state, raw, 3)) {
+            return;
+        }
         for (int axis = 0; axis < 3; ++axis) {
             shift[axis] = target_now[axis] - raw[axis];
         }
     }
-    sdk::entity::read_floats(state + kStateVectorDelta, frame.motion, 3);
+    if (!state || !sdk::entity::read_floats(state + kStateVectorDelta, frame.motion, 3)) {
+        return;
+    }
     frame.on_ground = sdk::entity::has_component(player, kOnGround);
     frame.yaw = rotation[1];
     frame.pitch = rotation[0];
@@ -275,9 +279,9 @@ void run_adaptive(std::uintptr_t player, const AimAssist& assist, const Aim& aim
         frame.high[axis] = aim.target.high[axis] + shift[axis];
         frame.center[axis] = (aim.target.low[axis] + aim.target.high[axis]) * 0.5F + shift[axis];
     }
-    sdk::entity::read_floats(sdk::entity::find_component(player, aim.identifier, kStateVector, kStateVectorSize) +
-                                 kStateVectorDelta,
-                             frame.target_motion, 3);
+    if (!target_state || !sdk::entity::read_floats(target_state + kStateVectorDelta, frame.target_motion, 3)) {
+        return;
+    }
     frame.distance = aim.distance;
     frame.closest_area = assist.closest_area();
     frame.aim_vertically = assist.aim_vertically();
@@ -298,6 +302,7 @@ void run_adaptive(std::uintptr_t player, const AimAssist& assist, const Aim& aim
 }
 
 void assist_turn(sdk::LocalPlayer local_player_ref, float* delta_in) {
+    const auto player_actor = sdk::as_actor(local_player_ref);
     const auto player = local_player_ref.address();
     aimed_at = 0;
     auto* assist = client::feature::Manager::instance().find<AimAssist>();
@@ -314,17 +319,17 @@ void assist_turn(sdk::LocalPlayer local_player_ref, float* delta_in) {
         return;
     }
     float rotation[2]{};
-    if (!sdk::entity::read_floats(sdk::entity::find_component(player, kActorRotation, kActorRotationSize), rotation,
+    if (!sdk::entity::read_floats(sdk::entity::find_component(player_actor, kActorRotation, kActorRotationSize), rotation,
                                   2)) {
         return;
     }
-    if ((assist->limit_to_items() && !sdk::actor::held_matches(player, assist->allowed_items())) ||
-        (assist->check_block_break() && breaking_block(player, *assist, rotation))) {
+    if ((assist->limit_to_items() && !sdk::actor::held_matches(player_actor, assist->allowed_items())) ||
+        (assist->check_block_break() && breaking_block(player_actor, *assist, rotation))) {
         velocity = 0.0F;
         return;
     }
     Aim aim;
-    if (!find_aim(player, *assist, rotation[1], rotation[0], aim)) {
+    if (!find_aim(player_actor, *assist, rotation[1], rotation[0], aim)) {
         velocity = 0.0F;
         smoothed.valid = false;
         adaptive_target = 0;
@@ -334,7 +339,7 @@ void assist_turn(sdk::LocalPlayer local_player_ref, float* delta_in) {
     }
     aimed_at = aim.identifier;
     if (assist->adaptive()) {
-        run_adaptive(player, *assist, aim, rotation, elapsed, delta);
+        run_adaptive(player_actor, *assist, aim, rotation, elapsed, delta);
         return;
     }
     smooth(aim, rotation[1], rotation[0], elapsed);

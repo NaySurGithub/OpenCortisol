@@ -143,7 +143,7 @@ void animate(Registers& registers) {
     const bool fresh =
         track.actor != actor || track.registry != registry || track.id != id || age < track.age || age - track.age > 10;
     const bool grounded =
-        fresh || age != track.age ? entity::has_component(actor, entity::component::kOnGround) : track.grounded;
+        fresh || age != track.age ? entity::has_component(sdk::Actor::from_address(actor), entity::component::kOnGround) : track.grounded;
     if (fresh)
         track = {.actor = actor, .registry = registry, .id = id};
     track.age = age;

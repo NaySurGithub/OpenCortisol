@@ -100,7 +100,7 @@ float free_distance(std::uintptr_t player, const float* from, const float* direc
         travelled = next[axis];
         cell[axis] += step[axis];
         next[axis] += delta[axis];
-        if (travelled < limit && sdk::world::solid_at(player, cell[0], cell[1], cell[2]))
+        if (travelled < limit && sdk::world::solid_at(sdk::LocalPlayer::from_address(player), cell[0], cell[1], cell[2]))
             return travelled;
     }
     return limit;
@@ -117,7 +117,7 @@ void on_transform(camera_transform::Transform& camera) {
         return;
     }
     float state[6]{};
-    if (!sdk::entity::read_floats(sdk::entity::find_component(player, sdk::entity::component::kStateVector,
+    if (!sdk::entity::read_floats(sdk::entity::find_component(sdk::Actor::from_address(player), sdk::entity::component::kStateVector,
                                                               sdk::entity::component::kStateVectorSize),
                                   state, 6))
         return;
@@ -191,6 +191,7 @@ void on_transform(camera_transform::Transform& camera) {
 
 // the wheel only belongs to the camera while playing in third person; the hotbar gets it back everywhere else
 void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
+    const auto player_actor = sdk::as_actor(local_player_ref);
     const auto player = local_player_ref.address();
     const auto now = Clock::now();
     const float elapsed = std::min(std::chrono::duration<float>(now - turned_at).count(), 0.1F);
@@ -207,7 +208,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
     orbiting.store(orbit_now);
     const auto stop_steering = [&] {
         if (steering && player != 0)
-            sdk::actor::clear_walk_input(player);
+            sdk::actor::clear_walk_input(player_actor);
         steering = false;
     };
     if (!orbit_now || roblox->orbit() != RobloxCamera::Orbit::always)
@@ -233,7 +234,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
     const float forward = axis(platform::input::Action::forward, platform::input::Action::back);
     const float right = axis(platform::input::Action::right, platform::input::Action::left);
     sdk::actor::View view;
-    if ((forward == 0.0F && right == 0.0F) || !sdk::actor::read_view(sdk::as_actor(local_player_ref), view)) {
+    if ((forward == 0.0F && right == 0.0F) || !sdk::actor::read_view(player_actor, view)) {
         stop_steering();
         return;
     }
@@ -243,7 +244,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
     const float player_yaw = view.yaw * kRadians;
     const float along = -move[0] * std::sin(player_yaw) + move[1] * std::cos(player_yaw);
     const float side = move[0] * std::cos(player_yaw) + move[1] * std::sin(player_yaw);
-    steering = sdk::actor::set_move_direction(player, side, along);
+    steering = sdk::actor::set_move_direction(player_actor, side, along);
     const float facing = std::atan2(-move[0], move[1]) / kRadians;
     delta[1] = std::remainder(facing - view.yaw, 360.0F) * std::min(1.0F, elapsed * kFaceRate);
 }

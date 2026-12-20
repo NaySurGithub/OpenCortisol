@@ -1,3 +1,4 @@
+#include "engine/sdk/entity/Identifier.hpp"
 #include "engine/hook/Manager.hpp"
 #include "engine/hook/localPlayer/Turn.hpp"
 
@@ -74,22 +75,22 @@ std::string username(std::string_view tag) {
 }
 
 void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player_actor = sdk::as_actor(local_player_ref);
     const auto player = local_player_ref.address();
     if (!client::friends::take_crosshair_toggle() || player == 0) {
         return;
     }
     float eye[3]{};
     float rotation[2]{};
-    if (!sdk::entity::read_floats(sdk::entity::find_component(player, kStateVector, kStateVectorSize), eye, 3) ||
-        !sdk::entity::read_floats(sdk::entity::find_component(player, kActorRotation, kActorRotationSize), rotation,
+    if (!sdk::entity::read_floats(sdk::entity::find_component(player_actor, kStateVector, kStateVectorSize), eye, 3) ||
+        !sdk::entity::read_floats(sdk::entity::find_component(player_actor, kActorRotation, kActorRotationSize), rotation,
                                   2)) {
         return;
     }
     const float pitch = rotation[0] / kRadians;
     const float yaw = rotation[1] / kRadians;
     const float look[3]{-std::sin(yaw) * std::cos(pitch), -std::sin(pitch), std::cos(yaw) * std::cos(pitch)};
-    std::uint32_t self = 0;
-    sdk::entity::read_bytes(player + kContextIdentifier, &self, sizeof(self));
+    const auto self = sdk::entity::identifier_or(sdk::Actor::from_address(player), {}).raw;
     std::array<targeting::Target, targeting::max_targets> targets{};
     const std::size_t count = targeting::living(player, targets);
     std::uint32_t closest = 0;
@@ -105,7 +106,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
     if (closest == 0) {
         return;
     }
-    const std::string name = username(sdk::actor::name_tag(sdk::actor::actor_of(sdk::as_actor(local_player_ref), closest)));
+    const std::string name = username(sdk::actor::name_tag(sdk::actor::actor_of(player_actor, closest)));
     if (name.empty()) {
         return;
     }

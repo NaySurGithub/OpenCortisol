@@ -47,7 +47,7 @@ std::uint32_t identifier_of(std::uintptr_t actor) {
 }
 
 // the StateVector holds the eye for players; last tick's position moves with it, so the feet shift by the same
-Vec previous_feet(std::uintptr_t player, std::uint32_t identifier, const Vec& feet) {
+Vec previous_feet(sdk::Actor player, std::uint32_t identifier, const Vec& feet) {
     float vector[6]{};
     if (!sdk::entity::read_floats(sdk::entity::find_component(player, identifier, kStateVector, kStateVectorSize), vector, 6)) {
         return feet;
@@ -55,10 +55,10 @@ Vec previous_feet(std::uintptr_t player, std::uint32_t identifier, const Vec& fe
     return {feet.x + vector[3] - vector[0], feet.y + vector[4] - vector[1], feet.z + vector[5] - vector[2]};
 }
 
-std::vector<Entity> snapshot(std::uintptr_t player) {
+std::vector<Entity> snapshot(sdk::Actor player) {
     std::vector<Entity> out;
     std::array<targeting::Target, targeting::max_targets> living{};
-    const std::size_t count = targeting::living(player, living);
+    const std::size_t count = targeting::living(player.address(), living);
     for (std::size_t index = 0; index < count; ++index) {
         const targeting::Target& target = living[index];
         Entity entity;
@@ -70,13 +70,13 @@ std::vector<Entity> snapshot(std::uintptr_t player) {
         entity.on_ground = sdk::entity::has_component(player, target.identifier, kOnGround);
         out.push_back(entity);
     }
-    for (const targeting::Entity& crystal : targeting::entities_of_type(player, "ender_crystal")) {
+    for (const targeting::Entity& crystal : targeting::entities_of_type(player.address(), "ender_crystal")) {
         Entity entity;
         entity.identifier = crystal.identifier;
         entity.crystal = true;
         float low[3]{};
         float high[3]{};
-        if (!targeting::vanilla_box(player, crystal.identifier, low, high)) {
+        if (!targeting::vanilla_box(player.address(), crystal.identifier, low, high)) {
             continue;
         }
         entity.box = {{low[0], low[1], low[2]}, {high[0], high[1], high[2]}};
@@ -98,6 +98,7 @@ void stop() {
 }
 
 void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
+    const auto player_actor = sdk::as_actor(local_player_ref);
     const auto player = local_player_ref.address();
     CrystalAura* aura = module();
     if (aura == nullptr || player == 0) {
@@ -108,7 +109,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
         return;
     }
     sdk::actor::View view;
-    if (!sdk::actor::read_view(sdk::as_actor(local_player_ref), view)) {
+    if (!sdk::actor::read_view(player_actor, view)) {
         return;
     }
     state.active = true;
@@ -140,9 +141,9 @@ void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
     context.player = player;
     context.view = view;
     context.self = identifier_of(player);
-    context.entities = snapshot(player);
+    context.entities = snapshot(player_actor);
     const Vec feet{view.x, view.y, view.z};
-    context.previous = previous_feet(player, context.self, feet);
+    context.previous = previous_feet(player_actor, context.self, feet);
     World world(player, feet, {{view.low[0], view.low[1], view.low[2]}, {view.high[0], view.high[1], view.high[2]}},
                 sdk::actor::kEyeHeight, {});
     context.world = &world;
@@ -177,7 +178,7 @@ void on_attack(std::uintptr_t, std::uintptr_t target) {
     attack.crystal = targeting::entity_type(player, attack.identifier) == "ender_crystal";
     attack.living = !attack.crystal;
     std::int32_t hurt = 0;
-    (void)sdk::entity::read_bytes(sdk::entity::find_component(target, kHurtTime, sizeof(hurt)), &hurt, sizeof(hurt));
+    (void)sdk::entity::read_bytes(sdk::entity::find_component(sdk::Actor::from_address(target), kHurtTime, sizeof(hurt)), &hurt, sizeof(hurt));
     attack.hurt_time = hurt;
     attack.unique_id = attack.crystal ? unique_id(player, attack.identifier) : 0;
     if (aura->manual()) {

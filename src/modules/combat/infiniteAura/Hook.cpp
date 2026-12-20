@@ -1,3 +1,4 @@
+#include "engine/sdk/entity/Identifier.hpp"
 #include "engine/hook/Manager.hpp"
 
 #include "modules/Manager.hpp"
@@ -86,13 +87,6 @@ InfiniteAura* module() {
 std::mt19937& engine() {
     std::mt19937& generator = logic::random_engine();
     return generator;
-}
-
-std::uint32_t identifier_of(std::uintptr_t actor) {
-    std::uint32_t identifier = 0;
-    return actor != 0 && sdk::entity::read_bytes(actor + kContextIdentifier, &identifier, sizeof(identifier))
-        ? identifier
-        : 0;
 }
 
 std::string varint(std::uint64_t value) {
@@ -205,7 +199,7 @@ bool fly(const Template& movement, const Layout& layout, double* current, const 
 const targeting::Target* nearest_target(const InfiniteAura& aura, std::uintptr_t player, const float* eye, double reach,
                                         const std::array<targeting::Target, targeting::max_targets>& targets,
                                         std::size_t count) {
-    const std::uint32_t self = identifier_of(player);
+    const std::uint32_t self = sdk::entity::identifier_or(sdk::Actor::from_address(player), {}).raw;
     const targeting::Target* best = nullptr;
     double best_distance = reach * reach;
     for (std::size_t index = 0; index < count; ++index) {
@@ -227,6 +221,7 @@ const targeting::Target* nearest_target(const InfiniteAura& aura, std::uintptr_t
 
 // the attack: fly over, hit, fly back, all as movement packets the game never made; our own player never moves
 void strike(const InfiniteAura& aura, std::uintptr_t player, const targeting::Target& target) {
+    const auto player_ref = sdk::Actor::from_address(player);
     std::lock_guard lock(state_mutex);
     if (!movement_template || !written || Clock::now() - movement_template->at > kTemplateMaxAge * 5) {
         return;
@@ -242,9 +237,9 @@ void strike(const InfiniteAura& aura, std::uintptr_t player, const targeting::Ta
     std::uint64_t tick = std::max(rebased ? wire_tick : 0, last_real_tick);
     const bool there = fly(*movement_template, *layout, current, destination, tick, target, aura.aim());
     if (there) {
-        if (const std::uintptr_t actor = sdk::actor::actor_of(sdk::Actor::from_address(player), target.identifier).address(); actor != 0) {
-            sdk::actor::attack(player, actor, target.position);
-            sdk::actor::swing(player);
+        if (const std::uintptr_t actor = sdk::actor::actor_of(player_ref, target.identifier).address(); actor != 0) {
+            sdk::actor::attack(player_ref, sdk::Actor::from_address(actor), target.position);
+            sdk::actor::swing(player_ref);
         }
     }
     (void)fly(*movement_template, *layout, current, home, tick, target, aura.aim());
@@ -312,6 +307,7 @@ double fluctuated_cps(int cps) {
 }
 
 void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
+    const auto player_actor = sdk::as_actor(local_player_ref);
     const auto player = local_player_ref.address();
     // a new world starts its ticks over; the rebase from the last one doesn't carry
     if (player != rebased_player) {
@@ -340,11 +336,11 @@ void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
             return;
         }
     }
-    if (aura->limit_to_items() && !sdk::actor::held_matches(player, aura->allowed_items())) {
+    if (aura->limit_to_items() && !sdk::actor::held_matches(player_actor, aura->allowed_items())) {
         return;
     }
     float eye[3]{};
-    if (!sdk::entity::read_floats(sdk::entity::find_component(player, kStateVector, kStateVectorSize), eye, 3)) {
+    if (!sdk::entity::read_floats(sdk::entity::find_component(player_actor, kStateVector, kStateVectorSize), eye, 3)) {
         return;
     }
     std::array<targeting::Target, targeting::max_targets> targets{};
@@ -357,7 +353,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
     // aim without silent: the camera itself follows the target
     float rotation[2]{};
     if (aura->aim() && !aura->silent_aim() && delta != nullptr &&
-        sdk::entity::read_floats(sdk::entity::find_component(player, kActorRotation, kActorRotationSize), rotation,
+        sdk::entity::read_floats(sdk::entity::find_component(player_actor, kActorRotation, kActorRotationSize), rotation,
                                  2)) {
         const double from[3]{eye[0], eye[1], eye[2]};
         const auto look = look_at(from, *target);

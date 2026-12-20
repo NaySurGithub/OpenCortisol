@@ -63,14 +63,14 @@ double feet_distance(const Context& context, const Entity& entity) {
     return distance({context.view.x, context.view.y, context.view.z}, entity.feet);
 }
 
-float health_of(std::uintptr_t player, std::uint32_t identifier) {
-    const auto health = sdk::actor::attribute(sdk::actor::actor_of(sdk::Actor::from_address(player), identifier).address(), sdk::actor::Attribute::health);
+float health_of(sdk::Actor player, std::uint32_t identifier) {
+    const auto health = sdk::actor::attribute(sdk::actor::actor_of(player, identifier), sdk::actor::Attribute::health);
     return health ? health->current : 20.0F;
 }
 
 // the block as the game has it right now, past this tick's cached reads
 std::string live_block(std::uintptr_t player, const Pos& pos) {
-    const std::uintptr_t block = sdk::world::block_at(player, pos.x, pos.y, pos.z);
+    const std::uintptr_t block = sdk::world::block_at(sdk::LocalPlayer::from_address(player), pos.x, pos.y, pos.z);
     return block == 0 ? std::string() : sdk::world::block_name(block);
 }
 
@@ -114,7 +114,7 @@ bool Auto::alive(const Context& context, std::optional<std::uint32_t> identifier
         return false;
     }
     const std::uintptr_t actor = sdk::actor::actor_of(sdk::Actor::from_address(context.player), *identifier).address();
-    return actor != 0 && !sdk::entity::has_component(actor, kIsDead) && health_of(context.player, *identifier) > 0.0F;
+    return actor != 0 && !sdk::entity::has_component(sdk::Actor::from_address(actor), kIsDead) && health_of(sdk::Actor::from_address(context.player), *identifier) > 0.0F;
 }
 
 const Entity* Auto::active_target(const Context& context) const {
@@ -138,7 +138,7 @@ void Auto::reset(std::uintptr_t player) {
     turn_.reset();
     if (previous_slot_ != -1) {
         if (player != 0) {
-            sdk::actor::select_slot(player, previous_slot_);
+            sdk::actor::select_slot(sdk::Actor::from_address(player), previous_slot_);
         }
         previous_slot_ = -1;
     }
@@ -148,7 +148,7 @@ void Auto::release(std::uintptr_t player) {
     turn_.reset();
     if (previous_slot_ != -1) {
         if (player != 0) {
-            sdk::actor::select_slot(player, previous_slot_);
+            sdk::actor::select_slot(sdk::Actor::from_address(player), previous_slot_);
         }
         previous_slot_ = -1;
     }
@@ -232,7 +232,7 @@ void Auto::update_target(const CrystalAura& aura, Context& context) {
         break;
     case CrystalAura::TargetMode::health:
         std::stable_sort(candidates.begin(), candidates.end(), [&](const Entity* a, const Entity* b) {
-            return health_of(context.player, a->identifier) < health_of(context.player, b->identifier);
+            return health_of(sdk::Actor::from_address(context.player), a->identifier) < health_of(sdk::Actor::from_address(context.player), b->identifier);
         });
         break;
     }
@@ -786,18 +786,18 @@ void Auto::tick(const CrystalAura& aura, Context& context) {
             return;
         }
     }
-    const int selected = sdk::actor::selected_slot(context.player);
+    const int selected = sdk::actor::selected_slot(sdk::Actor::from_address(context.player));
     use_slot_ = aura.blatant() ? required_slot : -1;
     if (aura.blatant()) {
         if (previous_slot_ != -1) {
-            sdk::actor::select_slot(context.player, previous_slot_);
+            sdk::actor::select_slot(sdk::Actor::from_address(context.player), previous_slot_);
             previous_slot_ = -1;
         }
     } else if (selected != required_slot) {
         if (previous_slot_ == -1) {
             previous_slot_ = selected;
         }
-        sdk::actor::select_slot(context.player, required_slot);
+        sdk::actor::select_slot(sdk::Actor::from_address(context.player), required_slot);
     }
     validate_action(aura, context);
 }

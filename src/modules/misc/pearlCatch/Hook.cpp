@@ -88,7 +88,7 @@ struct Body {
     float pitch = 0.0F;
 };
 
-bool read_body(std::uintptr_t player, const sdk::actor::View& view, Body& out) {
+bool read_body(sdk::Actor player, const sdk::actor::View& view, Body& out) {
     float eye[3]{};
     if (!sdk::entity::read_floats(sdk::entity::find_component(player, kStateVector, kStateVectorSize), eye, 3)) {
         return false;
@@ -243,7 +243,7 @@ std::optional<Plan> find_current_aim_plan(const Body& body, int minimum_delay) {
     return best;
 }
 
-int find_hotbar_slot(std::uintptr_t player, std::string_view name) {
+int find_hotbar_slot(sdk::Actor player, std::string_view name) {
     for (int slot = 0; slot < kHotbarSlots; ++slot) {
         sdk::actor::HeldItem item;
         if (sdk::actor::hotbar_item(player, slot, item) && item.name == name) {
@@ -289,7 +289,7 @@ void step_rotation(const sdk::actor::View& view, float* delta) {
 
 // the item goes in hand a tick before its throw: a use pressed in the same instant as the slot change still lands on
 // the old item, which threw a second (cooled down) pearl instead of the charge
-void hold_slot(std::uintptr_t player, int slot) {
+void hold_slot(sdk::Actor player, int slot) {
     if (sdk::actor::selected_slot(player) != slot) {
         sdk::actor::select_slot(player, slot);
     }
@@ -297,7 +297,7 @@ void hold_slot(std::uintptr_t player, int slot) {
 
 // tap use with the item already in hand, the throw a right click makes; the press goes back up next tick.
 // false when the slot still had to be selected, the throw then waits a tick
-bool throw_from_slot(std::uintptr_t player, int slot) {
+bool throw_from_slot(sdk::Actor player, int slot) {
     if (sdk::actor::selected_slot(player) != slot) {
         sdk::actor::select_slot(player, slot);
         return false;
@@ -314,10 +314,10 @@ void release_use() {
     }
 }
 
-void finish(std::uintptr_t player) {
+void finish(sdk::Actor player) {
     release_rotation();
     release_use();
-    if (player != 0 && state.saved_slot != -1) {
+    if (player && state.saved_slot != -1) {
         sdk::actor::select_slot(player, state.saved_slot);
     }
     state = State{};
@@ -325,18 +325,19 @@ void finish(std::uintptr_t player) {
 
 // enabling plans both throws from where the player is now; no pearl, no charge or no plan turns it straight back off
 bool start(const PearlCatch& catcher, std::uintptr_t player, const sdk::actor::View& view) {
+    const auto player_ref = sdk::Actor::from_address(player);
     Body body;
-    if (!read_body(player, view, body)) {
+    if (!read_body(player_ref, view, body)) {
         state.failure = "Could not read the throw position";
         return false;
     }
-    state.pearl_slot = find_hotbar_slot(player, "ender_pearl");
-    state.charge_slot = find_hotbar_slot(player, "wind_charge");
+    state.pearl_slot = find_hotbar_slot(player_ref, "ender_pearl");
+    state.charge_slot = find_hotbar_slot(player_ref, "wind_charge");
     if (state.pearl_slot == -1 || state.charge_slot == -1) {
         state.failure = state.pearl_slot == -1 ? "No ender pearl in the hotbar" : "No wind charge in the hotbar";
         return false;
     }
-    state.saved_slot = sdk::actor::selected_slot(player);
+    state.saved_slot = sdk::actor::selected_slot(player_ref);
     const int configured_delay = catcher.charge_delay();
     state.plan = catcher.current_aim() ? find_current_aim_plan(body, std::max(kUseInterval, configured_delay))
                                        : find_upward_plan(body, std::max(kUseInterval, configured_delay));
@@ -353,6 +354,7 @@ bool start(const PearlCatch& catcher, std::uintptr_t player, const sdk::actor::V
 
 // false once the run is over and the module should switch off
 bool game_tick(const PearlCatch& catcher, std::uintptr_t player, const sdk::actor::View& view) {
+    const auto player_ref = sdk::Actor::from_address(player);
     const bool released = state.use_down;
     release_use();
     ++state.phase_ticks;
@@ -366,7 +368,7 @@ bool game_tick(const PearlCatch& catcher, std::uintptr_t player, const sdk::acto
     if (state.phase != Phase::finished) {
         const bool throwing_charge = state.phase == Phase::aiming_charge || state.phase == Phase::waiting_for_charge;
         sdk::actor::HeldItem held;
-        if (!sdk::actor::hotbar_item(player, throwing_charge ? state.charge_slot : state.pearl_slot, held) ||
+        if (!sdk::actor::hotbar_item(player_ref, throwing_charge ? state.charge_slot : state.pearl_slot, held) ||
             held.name != (throwing_charge ? "wind_charge" : "ender_pearl") || held.count <= 0) {
             state.failure = "The planned item is no longer in its hotbar slot";
             return false;
@@ -375,13 +377,13 @@ bool game_tick(const PearlCatch& catcher, std::uintptr_t player, const sdk::acto
     const Plan& plan = *state.plan;
     switch (state.phase) {
     case Phase::aiming_pearl:
-        hold_slot(player, state.pearl_slot);
+        hold_slot(player_ref, state.pearl_slot);
         if (rotation_ready(view)) {
             state.phase = Phase::throwing_pearl;
         }
         break;
     case Phase::throwing_pearl:
-        if (!throw_from_slot(player, state.pearl_slot)) {
+        if (!throw_from_slot(player_ref, state.pearl_slot)) {
             break;
         }
         state.phase = Phase::aiming_charge;
@@ -390,7 +392,7 @@ bool game_tick(const PearlCatch& catcher, std::uintptr_t player, const sdk::acto
         set_rotation(catcher, view, plan.charge_yaw, plan.charge_pitch);
         break;
     case Phase::aiming_charge:
-        hold_slot(player, state.charge_slot);
+        hold_slot(player_ref, state.charge_slot);
         if (!has_rotation_control()) {
             break;
         }
@@ -406,7 +408,7 @@ bool game_tick(const PearlCatch& catcher, std::uintptr_t player, const sdk::acto
         if ((plan.absolute_charge_timing ? state.ticks_since_pearl >= plan.charge_tick
                                          : state.phase_ticks >= plan.charge_tick) &&
             state.ticks_since_pearl >= kUseInterval) {
-            if (throw_from_slot(player, state.charge_slot)) {
+            if (throw_from_slot(player_ref, state.charge_slot)) {
                 state.phase = Phase::finished;
             }
         }
@@ -424,18 +426,19 @@ bool game_tick(const PearlCatch& catcher, std::uintptr_t player, const sdk::acto
 }
 
 void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
+    const auto player_actor = sdk::as_actor(local_player_ref);
     const auto player = local_player_ref.address();
     PearlCatch* catcher = module();
     std::lock_guard lock(state_mutex);
     if (catcher == nullptr || player == 0) {
         if (state.running) {
-            finish(player);
+            finish(player_actor);
         }
         return;
     }
     if (rendering::is_menu_visible() || !rendering::is_game_cursor_locked()) {
         if (state.running) {
-            finish(player);
+            finish(player_actor);
             catcher->set_enabled(false);
         }
         return;
@@ -446,7 +449,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
         }
     };
     sdk::actor::View view;
-    if (!sdk::actor::read_view(sdk::as_actor(local_player_ref), view)) {
+    if (!sdk::actor::read_view(player_actor, view)) {
         return;
     }
     if (!state.running) {
@@ -454,7 +457,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
         state.ticked_at = Clock::now();
         if (!start(*catcher, player, view)) {
             notify_failure();
-            finish(player);
+            finish(player_actor);
             catcher->set_enabled(false);
             return;
         }
@@ -464,7 +467,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
         state.ticked_at = now;
         if (!game_tick(*catcher, player, view)) {
             notify_failure();
-            finish(player);
+            finish(player_actor);
             catcher->set_enabled(false);
             return;
         }

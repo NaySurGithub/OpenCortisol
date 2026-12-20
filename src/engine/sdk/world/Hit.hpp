@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine/sdk/NativeRef.hpp"
+
 #include <cstdint>
 
 namespace cortisol::engine::sdk::world {
@@ -13,6 +15,6 @@ struct Hit {
     double point[3]{};
 };
 
-[[nodiscard]] bool hit_result(std::uintptr_t local_player, Hit& out);
+[[nodiscard]] bool hit_result(LocalPlayer local_player, Hit& out);
 
 }

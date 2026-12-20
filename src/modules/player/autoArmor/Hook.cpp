@@ -187,7 +187,7 @@ void on_screen(void* controller) {
     }
 }
 
-bool has_upgrade(std::uintptr_t player, bool compare_durability) {
+bool has_upgrade(sdk::Actor player, bool compare_durability) {
     for (int piece = 0; piece < kArmorSlots; ++piece) {
         sdk::actor::HeldItem equipped;
         const bool wearing = sdk::actor::armor_item(player, piece, equipped) && equipped.count > 0 &&
@@ -220,7 +220,7 @@ void tick() {
     }
     std::lock_guard lock(state_mutex);
     if (in_combat(*auto_armor) || !elapsed(state.requested_at, 200.0 + auto_armor->delay()) ||
-        !has_upgrade(player, auto_armor->check_durability())) {
+        !has_upgrade(sdk::Actor::from_address(player), auto_armor->check_durability())) {
         return;
     }
     state.requested_at = Clock::now();
@@ -234,7 +234,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
     std::lock_guard lock(state_mutex);
     const auto now = Clock::now();
     if (now < state.suppress_until) {
-        sdk::actor::clear_walk_input(player);
+        sdk::actor::clear_walk_input(sdk::as_actor(local_player_ref));
     }
     // the hidden inventory stays hidden until its screen stops ticking (or never started, past the open grace)
     if (state.silent && now - state.ticked_at > kClosedAfter &&
@@ -243,7 +243,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
         state.requested = false;
         container::hide_inventory(&state, false);
     }
-    if (open_pending.exchange(false) && auto_armor != nullptr && sdk::ui::open_inventory(player)) {
+    if (open_pending.exchange(false) && auto_armor != nullptr && sdk::ui::open_inventory(local_player_ref)) {
         state.silent = auto_armor->silent_open();
         container::hide_inventory(&state, state.silent);
         if (state.silent) {

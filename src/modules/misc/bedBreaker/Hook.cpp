@@ -65,7 +65,7 @@ BedBreaker* module() {
 }
 
 std::string block_name(std::uintptr_t player, const Block& block) {
-    const std::uintptr_t pointer = sdk::world::block_at(player, block.x, block.y, block.z);
+    const std::uintptr_t pointer = sdk::world::block_at(sdk::LocalPlayer::from_address(player), block.x, block.y, block.z);
     return pointer == 0 ? std::string() : sdk::world::block_name(pointer);
 }
 
@@ -94,7 +94,7 @@ bool is_air(std::uintptr_t player, const Block& block) {
 // both halves have a block actor; one marker per bed, on the half seen first, with its partner kept for the cover
 void scan(std::uintptr_t player) {
     std::vector<sdk::world::BedHalf> halves;
-    sdk::world::collect_beds(player, kScanChunks, halves);
+    sdk::world::collect_beds(sdk::LocalPlayer::from_address(player), kScanChunks, halves);
     std::vector<BedState> found;
     for (const auto& half : halves) {
         const Block block{half.x, half.y, half.z};
@@ -146,20 +146,20 @@ std::vector<Block> first_layer(const BedState& bed) {
 }
 
 // the cover block that breaks fastest with the best hotbar tool for it; none when the bed is already open somewhere
-std::optional<Cover> select_cover(std::uintptr_t player, const BedState& bed) {
-    if (!is_bed(player, bed.bed)) {
+std::optional<Cover> select_cover(sdk::Actor player, const BedState& bed) {
+    if (!is_bed(player.address(), bed.bed)) {
         return std::nullopt;
     }
     const std::vector<Block> positions = first_layer(bed);
     if (std::any_of(positions.begin(), positions.end(), [&](const Block& block) {
-            return is_air(player, block);
+            return is_air(player.address(), block);
         })) {
         return std::nullopt;
     }
     std::optional<Cover> best;
     float best_progress = -1.0F;
     for (const Block& position : positions) {
-        const std::uintptr_t block = sdk::world::block_at(player, position.x, position.y, position.z);
+        const std::uintptr_t block = sdk::world::block_at(sdk::LocalPlayer::from_address(player.address()), position.x, position.y, position.z);
         if (block == 0) {
             continue;
         }
@@ -182,7 +182,7 @@ std::optional<Cover> select_cover(std::uintptr_t player, const BedState& bed) {
 
 void update_legit(std::uintptr_t player, BedState& bed) {
     if (bed.phase == Phase::unresolved) {
-        bed.cover = select_cover(player, bed);
+        bed.cover = select_cover(sdk::Actor::from_address(player), bed);
         bed.phase = bed.cover ? Phase::cover : Phase::bed;
     }
     if (bed.cover && is_air(player, bed.cover->block)) {

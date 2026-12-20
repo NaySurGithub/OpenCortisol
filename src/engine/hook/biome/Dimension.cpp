@@ -28,7 +28,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
         return;
     }
     const std::uintptr_t found =
-        sdk::world::biome_at(player, static_cast<int>(std::floor(status.x)), static_cast<int>(std::floor(status.y)),
+        sdk::world::biome_at(local_player_ref, static_cast<int>(std::floor(status.x)), static_cast<int>(std::floor(status.y)),
                              static_cast<int>(std::floor(status.z)));
     sdk::world::set_player_biome(sdk::world::biome_name(found));
 }

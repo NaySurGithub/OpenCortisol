@@ -113,7 +113,7 @@ ImU32 color_of(const ESP& esp, std::string_view tag, bool friend_) {
 const Shape& block_shape(std::uintptr_t player, int x, int y, int z) {
     static const Shape kNothing;
     const std::uintptr_t block =
-        scan_reader != nullptr ? scan_reader->block_at(x, y, z) : sdk::world::block_at(player, x, y, z);
+        scan_reader != nullptr ? scan_reader->block_at(x, y, z) : sdk::world::block_at(sdk::LocalPlayer::from_address(player), x, y, z);
     if (block == 0) {
         return kNothing;
     }
@@ -276,21 +276,21 @@ void mark_hidden(std::uintptr_t player, const float* eye, ESP::Shown& entry) {
 std::vector<ESP::Shown> collect(const ESP& esp, std::uintptr_t player, const float* camera_eye) {
     std::vector<ESP::Shown> shown;
     float local_position[3]{};
-    if (!sdk::entity::read_floats(sdk::entity::find_component(player, kStateVector, kStateVectorSize),
+    if (!sdk::entity::read_floats(sdk::entity::find_component(sdk::Actor::from_address(player), kStateVector, kStateVectorSize),
                                  local_position, 3)) {
         return shown;
     }
     // Rotation is optional for the model pose. Enumerate remote players from their player tag.
     std::array<sdk::entity::Found, targeting::max_targets> players{};
-    const auto count = sdk::entity::each_with(player, kPlayer, kStateVector, kStateVectorSize, players);
+    const auto count = sdk::entity::each_with(sdk::Actor::from_address(player), kPlayer, kStateVector, kStateVectorSize, players);
     for (std::size_t index = 0; index < count; ++index) {
         const auto [identifier, component] = players[index];
-        if (sdk::entity::has_component(player, identifier, kDead)) {
+        if (sdk::entity::has_component(sdk::Actor::from_address(player), identifier, kDead)) {
             continue;
         }
         std::uint64_t runtime_id = 0;
         if (sdk::entity::read_bytes(
-                sdk::entity::find_component(player, identifier, kRuntimeId, sizeof(runtime_id)), &runtime_id,
+                sdk::entity::find_component(sdk::Actor::from_address(player), identifier, kRuntimeId, sizeof(runtime_id)), &runtime_id,
                 sizeof(runtime_id)) &&
             sdk::network::is_fake_player(runtime_id)) {
             continue;
@@ -328,21 +328,21 @@ std::vector<ESP::Shown> collect(const ESP& esp, std::uintptr_t player, const flo
         entry.name = friend_entry ? client::friends::shown_name(*friend_entry) : plain_name(tag);
         entry.display_name = tag;
         entry.color = color_of(esp, tag, entry.friend_);
-        entry.sneaking = sdk::actor::has_flag(player, identifier, sdk::actor::flag::sneaking);
+        entry.sneaking = sdk::actor::has_flag(sdk::Actor::from_address(player), identifier, sdk::actor::flag::sneaking);
         float rotation[2]{};
         float yaw[2]{};
         if (sdk::entity::read_floats(
-                sdk::entity::find_component(player, identifier, kActorRotation, kActorRotationSize), rotation,
+                sdk::entity::find_component(sdk::Actor::from_address(player), identifier, kActorRotation, kActorRotationSize), rotation,
                 2)) {
             entry.pitch = rotation[0];
             entry.head_yaw = rotation[1];
             entry.body_yaw = rotation[1];
         }
-        if (sdk::entity::read_floats(sdk::entity::find_component(player, identifier, kHeadRotation, kYawSize),
+        if (sdk::entity::read_floats(sdk::entity::find_component(sdk::Actor::from_address(player), identifier, kHeadRotation, kYawSize),
                                      yaw, 1)) {
             entry.head_yaw = yaw[0];
         }
-        if (sdk::entity::read_floats(sdk::entity::find_component(player, identifier, kBodyRotation, kYawSize),
+        if (sdk::entity::read_floats(sdk::entity::find_component(sdk::Actor::from_address(player), identifier, kBodyRotation, kYawSize),
                                      yaw, 1)) {
             entry.body_yaw = yaw[0];
         }
@@ -386,7 +386,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
     }
     scanned_cells.clear();
     const auto eye = esp->bones() ? rendering::world::latest_camera_eye(local_player_ref) : std::nullopt;
-    const sdk::world::BlockReader reader(eye ? player : 0);
+    const sdk::world::BlockReader reader(eye ? local_player_ref : sdk::LocalPlayer{});
     scan_reader = eye ? &reader : nullptr;
     esp->publish(collect(*esp, player, eye ? eye->position.data() : nullptr), eye);
     scan_reader = nullptr;
@@ -401,9 +401,9 @@ bool keep_tag(std::uintptr_t tag) {
         !sdk::entity::read_floats(tag + name_tag::tag_position, position, 3)) {
         return true;
     }
-    const std::uintptr_t actor = sdk::actor::actor_at(position[0], position[2], kTagTolerance);
+    const auto actor = sdk::actor::actor_at(position[0], position[2], kTagTolerance);
     std::uint32_t identifier = 0;
-    return actor == 0 || !sdk::entity::read_bytes(actor + kContextIdentifier, &identifier, sizeof(identifier)) ||
+    return !actor || !sdk::entity::read_bytes(actor.address() + kContextIdentifier, &identifier, sizeof(identifier)) ||
         !esp->shows(identifier);
 }
 

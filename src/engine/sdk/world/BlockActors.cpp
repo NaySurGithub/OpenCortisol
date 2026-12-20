@@ -32,7 +32,7 @@ bool is_storage(std::uint8_t type) {
     return false;
 }
 
-void add(std::uintptr_t local_player, std::uintptr_t actor, std::vector<Storage>& out) {
+void add(LocalPlayer local_player, std::uintptr_t actor, std::vector<Storage>& out) {
     std::int32_t position[3]{};
     std::uint8_t type = 0;
     if (!read(actor + layout::BlockActors::Position, position) || !read(actor + layout::BlockActors::Type, type) ||
@@ -76,7 +76,7 @@ void each_in_chunk(std::uintptr_t chunk, const std::function<void(std::uintptr_t
 }
 
 // every block actor in the loaded chunks within `radius` chunks of the player
-void each_actor(std::uintptr_t local_player, int radius, const std::function<void(std::uintptr_t)>& visit) {
+void each_actor(LocalPlayer local_player, int radius, const std::function<void(std::uintptr_t)>& visit) {
     const auto status = actor::local_status();
     if (!status.valid) {
         return;
@@ -96,14 +96,14 @@ void each_actor(std::uintptr_t local_player, int radius, const std::function<voi
 
 }
 
-void collect_storage(std::uintptr_t local_player, int radius, std::vector<Storage>& out) {
+void collect_storage(LocalPlayer local_player, int radius, std::vector<Storage>& out) {
     out.clear();
     each_actor(local_player, radius, [&](std::uintptr_t actor) {
         add(local_player, actor, out);
     });
 }
 
-void collect_beds(std::uintptr_t local_player, int radius, std::vector<BedHalf>& out) {
+void collect_beds(LocalPlayer local_player, int radius, std::vector<BedHalf>& out) {
     out.clear();
     each_actor(local_player, radius, [&](std::uintptr_t actor) {
         std::int32_t position[3]{};

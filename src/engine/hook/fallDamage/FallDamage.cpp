@@ -27,7 +27,7 @@ bool spare(void* actor) {
     const auto* disabler = manager.find<Disabler>();
     const bool wanted = (nofall != nullptr && nofall->is_enabled() && !nofall->anti_cheat()) ||
         (disabler != nullptr && disabler->is_enabled());
-    return wanted && sdk::entity::has_component(reinterpret_cast<std::uintptr_t>(actor), kPlayer);
+    return wanted && sdk::entity::has_component(sdk::Actor::from_address(reinterpret_cast<std::uintptr_t>(actor)), kPlayer);
 }
 
 // windows passes distance and multiplier in xmm1/xmm2 and the source in r9, arm64 the source in x1 and the floats in

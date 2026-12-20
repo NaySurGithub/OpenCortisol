@@ -23,17 +23,17 @@ constexpr std::uint32_t kFallDistance = entity::type_hash("FallDistanceComponent
 
 std::atomic_bool flying = false;
 
-bool liquid_at(std::uintptr_t player, float x, float y, float z) {
+bool liquid_at(Actor player, float x, float y, float z) {
     const std::string name = world::block_name(world::block_at(
-        player, static_cast<int>(std::floor(x)), static_cast<int>(std::floor(y)), static_cast<int>(std::floor(z))));
+        LocalPlayer::from_address(player.address()), static_cast<int>(std::floor(x)), static_cast<int>(std::floor(y)), static_cast<int>(std::floor(z))));
     return name.find("water") != std::string::npos || name.find("lava") != std::string::npos;
 }
 
 }
 
-bool is_creative(std::uintptr_t player) {
+bool is_creative(Actor player) {
     std::int32_t type = -1;
-    return player != 0 &&
+    return player &&
         entity::read_bytes(entity::find_component(player, kGameType, sizeof(type)), &type, sizeof(type)) &&
         type == kCreative;
 }
@@ -46,9 +46,9 @@ void note_flying(bool value) {
     flying.store(value, std::memory_order_relaxed);
 }
 
-bool in_liquid(std::uintptr_t player) {
+bool in_liquid(Actor player) {
     float box[6]{};
-    if (player == 0 || !entity::read_floats(entity::find_component(player, kShape, kShapeSize), box, 6)) {
+    if (!player || !entity::read_floats(entity::find_component(player, kShape, kShapeSize), box, 6)) {
         return false;
     }
     const float x = (box[0] + box[3]) * 0.5F;
@@ -56,13 +56,13 @@ bool in_liquid(std::uintptr_t player) {
     return liquid_at(player, x, box[1] + 0.1F, z) || liquid_at(player, x, box[1] + kEyeHeight, z);
 }
 
-float fall_distance(std::uintptr_t actor) {
+float fall_distance(Actor actor) {
     float fall = 0.0F;
     (void)entity::read_floats(entity::find_component(actor, kFallDistance, sizeof(float)), &fall, 1);
     return fall;
 }
 
-void clear_walk_input(std::uintptr_t player) {
+void clear_walk_input(Actor player) {
     set_move_input(move_input_state(player), move_forward | move_back | move_left | move_right, false);
     if constexpr (layout::MoveInput::MoveVector != 0) {
         // the stick and the keys both end up in this {left, forward} pair, next to the raw bits

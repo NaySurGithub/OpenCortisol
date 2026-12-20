@@ -120,7 +120,7 @@ std::uintptr_t equipment_stack(std::uintptr_t local, std::uint32_t identifier, s
     std::uintptr_t container = 0;
     std::uintptr_t table = 0;
     std::uintptr_t get_item = 0;
-    const std::uintptr_t equipment = sdk::entity::find_component(local, identifier, kEquipment, kEquipmentSize);
+    const std::uintptr_t equipment = sdk::entity::find_component(sdk::Actor::from_address(local), identifier, kEquipment, kEquipmentSize);
     if (equipment == 0 || !read(equipment + which, container) || container == 0 || !read(container, table) ||
         !read(table + kGetItemSlot, get_item) || get_item == 0) {
         return 0;
@@ -133,7 +133,7 @@ bool naked(std::uintptr_t local, std::uint32_t identifier) {
     std::uintptr_t container = 0;
     std::uintptr_t table = 0;
     std::uintptr_t get_item = 0;
-    const std::uintptr_t equipment = sdk::entity::find_component(local, identifier, kEquipment, kEquipmentSize);
+    const std::uintptr_t equipment = sdk::entity::find_component(sdk::Actor::from_address(local), identifier, kEquipment, kEquipmentSize);
     if (equipment == 0 || !read(equipment + kArmorContainer, container) || container == 0 || !read(container, table) ||
         !read(table + kGetItemSlot, get_item) || get_item == 0) {
         return false;
@@ -161,7 +161,7 @@ bool can_see(std::uintptr_t local, const float* eye, const Target& target) {
                        (target.low[2] + target.high[2]) * 0.5F};
     const float delta[3]{aim[0] - eye[0], aim[1] - eye[1], aim[2] - eye[2]};
     const float length = std::sqrt(delta[0] * delta[0] + delta[1] * delta[1] + delta[2] * delta[2]);
-    const sdk::world::BlockReader reader(local);
+    const sdk::world::BlockReader reader(sdk::LocalPlayer::from_address(local));
     for (float travelled = kSightStep; travelled < length; travelled += kSightStep) {
         const float t = travelled / length;
         if (solid(reader, eye[0] + delta[0] * t, eye[1] + delta[1] * t, eye[2] + delta[2] * t)) {
@@ -234,24 +234,25 @@ bool teammate(std::uintptr_t local, const Target& target) {
 }
 
 bool bot(std::uintptr_t local, const Target& target, const float* eye) {
+    const auto local_ref = sdk::Actor::from_address(local);
     auto* anti_bot = client::feature::Manager::instance().find<client::feature::impl::misc::AntiBot>();
     if (anti_bot == nullptr || !anti_bot->is_enabled()) {
         return false;
     }
     client::feature::impl::misc::AntiBot::Sample sample{target.identifier};
     float motion[3]{};
-    const std::uintptr_t state = sdk::entity::find_component(local, target.identifier, kStateVector, kStateVectorSize);
+    const std::uintptr_t state = sdk::entity::find_component(local_ref, target.identifier, kStateVector, kStateVectorSize);
     if (state != 0 && sdk::entity::read_floats(state + kStateVectorDelta, motion, 3)) {
         sample.vertical_motion = motion[1];
     }
-    sample.on_ground = sdk::entity::has_component(local, target.identifier, kOnGround);
+    sample.on_ground = sdk::entity::has_component(local_ref, target.identifier, kOnGround);
     const float feet = target.low[1] + 0.01F;
     const float below = feet - (sample.vertical_motion < 0.05F ? 0.45F : 0.9F);
-    const sdk::world::BlockReader reader(local);
+    const sdk::world::BlockReader reader(sdk::LocalPlayer::from_address(local));
     sample.standing = !solid(reader, target.position[0], feet, target.position[2]) &&
         solid(reader, target.position[0], below, target.position[2]);
-    sample.invisible = sdk::actor::has_flag(local, target.identifier, sdk::actor::flag::invisible);
-    sample.name_tag = sdk::actor::name_tag(sdk::actor::actor_of(sdk::Actor::from_address(local), target.identifier));
+    sample.invisible = sdk::actor::has_flag(local_ref, target.identifier, sdk::actor::flag::invisible);
+    sample.name_tag = sdk::actor::name_tag(sdk::actor::actor_of(local_ref, target.identifier));
     const float dx = target.position[0] - eye[0];
     const float dy = target.position[1] - eye[1];
     const float dz = target.position[2] - eye[2];
@@ -289,11 +290,12 @@ bool is_mob(std::uintptr_t local, std::uint32_t identifier) {
 }
 
 std::vector<Entity> entities_of_type(std::uintptr_t local, std::string_view type) {
+    const auto local_ref = sdk::Actor::from_address(local);
     std::vector<Entity> out;
     static constexpr std::uint32_t kActorOwner = sdk::entity::type_hash("ActorOwnerComponent");
     static constexpr std::size_t kMaxEntities = 512;
     std::array<sdk::entity::Found, kMaxEntities> found{};
-    const std::size_t count = sdk::entity::each_with(local, kActorOwner, kStateVector, kStateVectorSize, found);
+    const std::size_t count = sdk::entity::each_with(local_ref, kActorOwner, kStateVector, kStateVectorSize, found);
     for (std::size_t index = 0; index < count; ++index) {
         float vector[9]{};
         if (!sdk::entity::read_floats(found[index].component, vector, 9) || !std::isfinite(vector[0]) ||
@@ -307,8 +309,8 @@ std::vector<Entity> entities_of_type(std::uintptr_t local, std::string_view type
             entity.previous[axis] = vector[axis + 3];
             entity.motion[axis] = vector[axis + 6];
         }
-        const std::uintptr_t actor = sdk::actor::actor_of(sdk::Actor::from_address(local), entity.identifier).address();
-        entity.on_ground = actor != 0 && sdk::entity::has_component(actor, kOnGround);
+        const std::uintptr_t actor = sdk::actor::actor_of(local_ref, entity.identifier).address();
+        entity.on_ground = actor != 0 && sdk::entity::has_component(sdk::Actor::from_address(actor), kOnGround);
         out.push_back(entity);
     }
     return out;
@@ -326,7 +328,7 @@ std::string entity_type(std::uintptr_t local, std::uint32_t identifier) {
 bool vanilla_box(std::uintptr_t local, std::uint32_t identifier, float* low, float* high) {
     // {min xyz, max xyz, width, height}: hitboxes grows min/max around their centre, the size beside them stays true
     float shape[8]{};
-    if (!sdk::entity::read_floats(sdk::entity::find_component(local, identifier, kShape, kShapeSize), shape, 8) ||
+    if (!sdk::entity::read_floats(sdk::entity::find_component(sdk::Actor::from_address(local), identifier, kShape, kShapeSize), shape, 8) ||
         !(shape[6] > 0.0F) || !(shape[7] > 0.0F)) {
         return false;
     }
@@ -348,7 +350,7 @@ bool is_bot(std::uintptr_t local, const Target& target, const float* eye) {
 }
 
 bool invisible_without_equipment(std::uintptr_t local, std::uint32_t identifier) {
-    if (!sdk::actor::has_flag(local, identifier, sdk::actor::flag::invisible)) {
+    if (!sdk::actor::has_flag(sdk::Actor::from_address(local), identifier, sdk::actor::flag::invisible)) {
         return false;
     }
     sdk::actor::HeldItem item;
@@ -391,12 +393,13 @@ double weapon_value(std::uintptr_t local, std::uint32_t identifier) {
 namespace {
 
 std::size_t scan_living(std::uintptr_t local, std::span<Target> out) {
+    const auto local_ref = sdk::Actor::from_address(local);
     std::array<sdk::entity::Found, max_targets> found{};
-    const std::size_t count = sdk::entity::each_with(local, kMobBody, kStateVector, kStateVectorSize, found);
+    const std::size_t count = sdk::entity::each_with(local_ref, kMobBody, kStateVector, kStateVectorSize, found);
     std::size_t written = 0;
     for (std::size_t index = 0; index < count && written < out.size(); ++index) {
         const std::uint32_t identifier = found[index].identifier;
-        if (sdk::entity::has_component(local, identifier, kIsDead)) {
+        if (sdk::entity::has_component(local_ref, identifier, kIsDead)) {
             continue;
         }
         Target target{identifier};
@@ -405,9 +408,9 @@ std::size_t scan_living(std::uintptr_t local, std::span<Target> out) {
             !std::isfinite(target.position[2])) {
             continue;
         }
-        target.player = sdk::entity::has_component(local, identifier, kPlayer);
+        target.player = sdk::entity::has_component(local_ref, identifier, kPlayer);
         float box[6]{};
-        const std::uintptr_t shape = sdk::entity::find_component(local, identifier, kShape, kShapeSize);
+        const std::uintptr_t shape = sdk::entity::find_component(local_ref, identifier, kShape, kShapeSize);
         if (shape != 0 && sdk::entity::read_floats(shape, box, 6) && box[4] > box[1] && box[4] - box[1] < 8.0F &&
             std::abs(box[1] - target.position[1]) < 4.0F) {
             for (int axis = 0; axis < 3; ++axis) {
@@ -456,7 +459,7 @@ namespace {
 
 std::string_view verdict(std::uintptr_t local, const Target& target, const client::feature::TargetFilter& filter,
                          const float* eye) {
-    if (filter.ignore_invisible() && sdk::actor::has_flag(local, target.identifier, sdk::actor::flag::invisible)) {
+    if (filter.ignore_invisible() && sdk::actor::has_flag(sdk::Actor::from_address(local), target.identifier, sdk::actor::flag::invisible)) {
         return "ignored: invisible";
     }
     if (filter.ignore_behind_walls() && !can_see(local, eye, target)) {
@@ -500,9 +503,10 @@ bool allowed(std::uintptr_t local, const Target& target, const client::feature::
 }
 
 std::optional<std::uint32_t> armor_color(std::uintptr_t local, std::uint32_t identifier, bool self) {
+    const auto local_ref = sdk::Actor::from_address(local);
     std::uintptr_t get_item = 0;
-    const std::uintptr_t equipment = self ? sdk::entity::find_component(local, kEquipment, kEquipmentSize)
-                                          : sdk::entity::find_component(local, identifier, kEquipment, kEquipmentSize);
+    const std::uintptr_t equipment = self ? sdk::entity::find_component(local_ref, kEquipment, kEquipmentSize)
+                                          : sdk::entity::find_component(local_ref, identifier, kEquipment, kEquipmentSize);
     const std::uintptr_t container = armor_container(equipment, get_item);
     if (container == 0) {
         return std::nullopt;

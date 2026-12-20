@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine/sdk/NativeRef.hpp"
+
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -45,8 +47,8 @@ struct ActiveEffect {
     int duration = 0;
 };
 
-[[nodiscard]] std::optional<ActiveEffect> effect(std::uintptr_t actor, Effect id);
-[[nodiscard]] std::vector<ActiveEffect> effects(std::uintptr_t actor);
+[[nodiscard]] std::optional<ActiveEffect> effect(Actor actor, Effect id);
+[[nodiscard]] std::vector<ActiveEffect> effects(Actor actor);
 [[nodiscard]] bool is_negative(Effect id);
 
 }

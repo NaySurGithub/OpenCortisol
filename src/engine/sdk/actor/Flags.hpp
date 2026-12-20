@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine/sdk/NativeRef.hpp"
+
 #include <cstdint>
 
 namespace cortisol::engine::sdk::actor {
@@ -19,11 +21,11 @@ inline constexpr std::uint32_t blocking = 72;
 }
 
 // the actor's own ActorDataFlagComponent, 0 when unreadable
-[[nodiscard]] std::uintptr_t flags_of(std::uintptr_t actor);
+[[nodiscard]] std::uintptr_t flags_of(Actor actor);
 // a bit in a component already found by flags_of
 [[nodiscard]] bool has_flag_in(std::uintptr_t flags, std::uint32_t flag);
-[[nodiscard]] bool has_flag(std::uintptr_t actor, std::uint32_t flag);
+[[nodiscard]] bool has_flag(Actor actor, std::uint32_t flag);
 // another entity, looked up by identifier in the actor's registry
-[[nodiscard]] bool has_flag(std::uintptr_t actor, std::uint32_t identifier, std::uint32_t flag);
+[[nodiscard]] bool has_flag(Actor actor, std::uint32_t identifier, std::uint32_t flag);
 
 }

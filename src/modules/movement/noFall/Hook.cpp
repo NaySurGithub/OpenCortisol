@@ -105,7 +105,7 @@ bool anti_cheat(std::uintptr_t player, std::uintptr_t packet) {
         return false;
     }
     // truncating casts on purpose, the block test is the same rough probe either way
-    const std::uintptr_t block = sdk::world::block_at(player, static_cast<int>(position[0]),
+    const std::uintptr_t block = sdk::world::block_at(sdk::LocalPlayer::from_address(player), static_cast<int>(position[0]),
                                                       static_cast<int>(ground_y) + 1, static_cast<int>(position[2]));
     if (block == 0 || !is_air(sdk::world::block_name(block))) {
         return false;
@@ -133,14 +133,14 @@ void on_write(std::uintptr_t packet) {
         return;
     }
     track(packet);
-    const std::uintptr_t distance = sdk::entity::find_component(player, kFallDistance, sizeof(float));
+    const std::uintptr_t distance = sdk::entity::find_component(sdk::Actor::from_address(player), kFallDistance, sizeof(float));
     float fall = 0.0F;
     if (distance == 0 || !sdk::entity::read_floats(distance, &fall, 1)) {
         return;
     }
     float state[9]{};
     if (fall > kNormalFall &&
-        sdk::entity::read_floats(sdk::entity::find_component(player, kStateVector, kStateVectorSize), state, 9) &&
+        sdk::entity::read_floats(sdk::entity::find_component(sdk::Actor::from_address(player), kStateVector, kStateVectorSize), state, 9) &&
         state[7] < 0.0F) {
         const float none = 0.0F;
         sdk::entity::write_bytes(distance, &none, sizeof(none));

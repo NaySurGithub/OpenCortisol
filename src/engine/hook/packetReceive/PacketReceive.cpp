@@ -87,7 +87,7 @@ bool targets_local(std::uintptr_t packet) {
     std::uint64_t target = 0;
     std::uint64_t self = 0;
     return player != 0 && sdk::entity::read_bytes(packet + runtime_id, &target, sizeof(target)) &&
-        sdk::entity::read_bytes(sdk::entity::find_component(player, kRuntimeId, sizeof(self)), &self, sizeof(self)) &&
+        sdk::entity::read_bytes(sdk::entity::find_component(sdk::Actor::from_address(player), kRuntimeId, sizeof(self)), &self, sizeof(self)) &&
         self != 0 && target == self;
 }
 

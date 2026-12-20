@@ -72,7 +72,7 @@ bool active() {
     return blink != nullptr && blink->is_enabled() && sdk::actor::local_player();
 }
 
-bool feet(std::uintptr_t player, std::array<float, 3>& out, float& yaw, float* height = nullptr) {
+bool feet(sdk::Actor player, std::array<float, 3>& out, float& yaw, float* height = nullptr) {
     float box[6]{};
     float rotation[2]{};
     if (!sdk::entity::read_floats(sdk::entity::find_component(player, kShape, kShapeSize), box, 6) ||
@@ -88,7 +88,7 @@ bool feet(std::uintptr_t player, std::array<float, 3>& out, float& yaw, float* h
     return true;
 }
 
-bool moving(std::uintptr_t player) {
+bool moving(sdk::Actor player) {
     float state[9]{};
     return sdk::entity::read_floats(sdk::entity::find_component(player, kStateVector, kStateVectorSize), state, 9) &&
         (state[6] != 0.0F || state[8] != 0.0F);
@@ -96,10 +96,11 @@ bool moving(std::uintptr_t player) {
 
 // every 5th movement tick while blinking drops a crumb, alternating 0.2 to either side of the path
 void drop_crumb(std::uintptr_t player) {
+    const auto player_ref = sdk::Actor::from_address(player);
     static int ticks = 0;
     std::array<float, 3> at{};
     float yaw = 0.0F;
-    if (++ticks % 5 != 0 || !moving(player) || !feet(player, at, yaw)) {
+    if (++ticks % 5 != 0 || !moving(player_ref) || !feet(player_ref, at, yaw)) {
         return;
     }
     const float side = ticks % 2 == 0 ? -0.2F : 0.2F;
@@ -158,6 +159,7 @@ bool on_send(const packet_send::Outgoing& packet) {
 
 // The fake is a local actor. Keep its lifetime on the client thread, outside packet serialization.
 void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player_actor = sdk::as_actor(local_player_ref);
     const auto player = local_player_ref.address();
     Blink* blink = module();
     if (!local_player_ref || blink == nullptr || !blink->is_enabled() || !blink->spawn_fake()) {
@@ -173,8 +175,8 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
     const auto refresh = fake_refresh.load(std::memory_order_relaxed);
     if (fake.player != player || fake.refresh != refresh) {
         FakePose pose;
-        if (!feet(player, pose.position, pose.yaw, &pose.height) ||
-            !sdk::entity::read_floats(sdk::entity::find_component(player, kActorRotation, kActorRotationSize),
+        if (!feet(player_actor, pose.position, pose.yaw, &pose.height) ||
+            !sdk::entity::read_floats(sdk::entity::find_component(player_actor, kActorRotation, kActorRotationSize),
                                       &pose.pitch, 1)) {
             return;
         }
@@ -182,7 +184,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
     }
     if (fake.pending && now >= fake.retry_at) {
         const auto& pose = *fake.pending;
-        const std::string name = sdk::actor::name_tag(sdk::as_actor(local_player_ref));
+        const std::string name = sdk::actor::name_tag(player_actor);
         if (sdk::world::world_kind(local_player_ref) == sdk::world::WorldKind::local) {
             const auto entries = sdk::world::player_list(local_player_ref, true);
             std::shared_ptr<const sdk::world::PlayerSkin> skin;

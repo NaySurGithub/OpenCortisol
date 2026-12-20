@@ -62,7 +62,7 @@ std::shared_ptr<const sdk::world::PlayerSkin> skin_of(sdk::Actor local, std::uin
 
 bool collect(sdk::Actor local, std::uint32_t identifier, bool self, Trails::Shown& entry) {
     float state[9]{};
-    if (!sdk::entity::read_floats(sdk::entity::find_component(local.address(), identifier, kState, 36), state, 9) ||
+    if (!sdk::entity::read_floats(sdk::entity::find_component(local, identifier, kState, 36), state, 9) ||
         !targeting::vanilla_box(local.address(), identifier, entry.low, entry.high)) {
         return false;
     }
@@ -78,14 +78,14 @@ bool collect(sdk::Actor local, std::uint32_t identifier, bool self, Trails::Show
     entry.identifier = identifier;
     entry.self = self;
     float rotation[2]{};
-    if (sdk::entity::read_floats(sdk::entity::find_component(local.address(), identifier, kRotation, 16), rotation, 2)) {
+    if (sdk::entity::read_floats(sdk::entity::find_component(local, identifier, kRotation, 16), rotation, 2)) {
         entry.pitch = rotation[0];
         entry.body_yaw = entry.head_yaw = rotation[1];
     }
     float yaw = 0.0F;
-    if (sdk::entity::read_floats(sdk::entity::find_component(local.address(), identifier, kHead, 8), &yaw, 1))
+    if (sdk::entity::read_floats(sdk::entity::find_component(local, identifier, kHead, 8), &yaw, 1))
         entry.head_yaw = yaw;
-    if (sdk::entity::read_floats(sdk::entity::find_component(local.address(), identifier, kBody, 8), &yaw, 1))
+    if (sdk::entity::read_floats(sdk::entity::find_component(local, identifier, kBody, 8), &yaw, 1))
         entry.body_yaw = yaw;
     if (!std::isfinite(entry.pitch) || !std::isfinite(entry.head_yaw) || !std::isfinite(entry.body_yaw))
         return false;
@@ -101,6 +101,7 @@ bool collect(sdk::Actor local, std::uint32_t identifier, bool self, Trails::Show
 }
 
 void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player_actor = sdk::as_actor(local_player_ref);
     const auto local = local_player_ref.address();
     auto* module = client::feature::Manager::instance().find<Trails>();
     if (module == nullptr || !module->is_enabled() || local == 0) {
@@ -148,7 +149,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
         return;
     std::vector<Trails::Shown> shown;
     Trails::Shown own;
-    if (!collect(sdk::as_actor(local_player_ref), self, true, own))
+    if (!collect(player_actor, self, true, own))
         return;
     if (module->show_self())
         shown.push_back(own);
@@ -167,7 +168,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
             if (distance > 4096.0F)
                 continue;
             Trails::Shown entry;
-            if (collect(sdk::as_actor(local_player_ref), target.identifier, false, entry))
+            if (collect(player_actor, target.identifier, false, entry))
                 shown.push_back(entry);
         }
     }

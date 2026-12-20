@@ -120,15 +120,16 @@ bool preferred(const sdk::actor::HeldItem& item) {
 }
 
 bool have_block(const Clutch& clutch, std::uintptr_t actor) {
+    const auto actor_ref = sdk::Actor::from_address(actor);
     if (clutch.held_whitelist()) {
         sdk::actor::HeldItem held;
-        const int slot = sdk::actor::selected_slot(actor);
-        return sdk::actor::held_item(actor, held) && sdk::actor::item_matches(held, slot + 1, clutch.whitelisted()) &&
+        const int slot = sdk::actor::selected_slot(actor_ref);
+        return sdk::actor::held_item(actor_ref, held) && sdk::actor::item_matches(held, slot + 1, clutch.whitelisted()) &&
             valid_block(clutch, held, slot) && !(clutch.auto_ladder() && is_ladder(held));
     }
     for (int slot = 0; slot < kHotbarSlots; ++slot) {
         sdk::actor::HeldItem item;
-        if (!sdk::actor::hotbar_item(actor, slot, item) || !item.block || item.count <= 0) {
+        if (!sdk::actor::hotbar_item(actor_ref, slot, item) || !item.block || item.count <= 0) {
             continue;
         }
         if (clutch.auto_ladder() && is_ladder(item)) {
@@ -142,10 +143,11 @@ bool have_block(const Clutch& clutch, std::uintptr_t actor) {
 }
 
 int count_blocks(const Clutch& clutch, std::uintptr_t actor) {
+    const auto actor_ref = sdk::Actor::from_address(actor);
     if (clutch.held_whitelist()) {
         sdk::actor::HeldItem held;
-        const int slot = sdk::actor::selected_slot(actor);
-        if (!sdk::actor::held_item(actor, held) || !sdk::actor::item_matches(held, slot + 1, clutch.whitelisted()) ||
+        const int slot = sdk::actor::selected_slot(actor_ref);
+        if (!sdk::actor::held_item(actor_ref, held) || !sdk::actor::item_matches(held, slot + 1, clutch.whitelisted()) ||
             !valid_block(clutch, held, slot) || (clutch.auto_ladder() && is_ladder(held))) {
             return 0;
         }
@@ -154,7 +156,7 @@ int count_blocks(const Clutch& clutch, std::uintptr_t actor) {
     int count = 0;
     for (int slot = 0; slot < kHotbarSlots; ++slot) {
         sdk::actor::HeldItem item;
-        if (!sdk::actor::hotbar_item(actor, slot, item) || !item.block || item.count <= 0) {
+        if (!sdk::actor::hotbar_item(actor_ref, slot, item) || !item.block || item.count <= 0) {
             continue;
         }
         if (clutch.auto_ladder() && is_ladder(item)) {
@@ -167,7 +169,7 @@ int count_blocks(const Clutch& clutch, std::uintptr_t actor) {
     return count;
 }
 
-int ladder_slot(std::uintptr_t actor) {
+int ladder_slot(sdk::Actor actor) {
     for (int slot = 0; slot < kHotbarSlots; ++slot) {
         sdk::actor::HeldItem item;
         if (sdk::actor::hotbar_item(actor, slot, item) && is_ladder(item)) {
@@ -181,7 +183,7 @@ int best_block_slot(const Clutch& clutch, std::uintptr_t actor) {
     std::vector<int> valid;
     std::array<sdk::actor::HeldItem, kHotbarSlots> items{};
     for (int slot = 0; slot < kHotbarSlots; ++slot) {
-        if (!sdk::actor::hotbar_item(actor, slot, items[slot]) || !valid_block(clutch, items[slot], slot)) {
+        if (!sdk::actor::hotbar_item(sdk::Actor::from_address(actor), slot, items[slot]) || !valid_block(clutch, items[slot], slot)) {
             continue;
         }
         if (clutch.auto_ladder() && is_ladder(items[slot])) {
@@ -210,7 +212,7 @@ Body body_of(const View& player) {
     body.yaw = player.yaw;
     body.pitch = player.pitch;
     body.on_ground = player.on_ground;
-    body.sprinting = sdk::actor::has_flag(player.actor.address(), sdk::actor::flag::sprinting);
+    body.sprinting = sdk::actor::has_flag(player.actor, sdk::actor::flag::sprinting);
     const double width = player.high[0] - player.low[0];
     const double height = player.high[1] - player.low[1];
     if (width > 0.1 && width < 2.0) {
@@ -398,12 +400,13 @@ void tick_slot_and_reset(const Clutch& clutch, const View& player) {
 }
 
 bool select_block_slot(const Clutch& clutch, std::uintptr_t actor) {
-    const int slot = state.place_target && state.place_target->ladder ? ladder_slot(actor) : best_block_slot(clutch, actor);
+    const auto actor_ref = sdk::Actor::from_address(actor);
+    const int slot = state.place_target && state.place_target->ladder ? ladder_slot(actor_ref) : best_block_slot(clutch, actor);
     if (slot == -1) {
         return false;
     }
     if (state.previous_slot == -1) {
-        state.previous_slot = sdk::actor::selected_slot(actor);
+        state.previous_slot = sdk::actor::selected_slot(actor_ref);
     }
     logic::scaffold::select_slot(actor, slot);
     return true;
@@ -488,7 +491,7 @@ void tick_ladder_catch(const Clutch& clutch, const View& player, World& world) {
     }
     const std::string& feet = world.name({floor_of(player.x), floor_of(player.y), floor_of(player.z)});
     const bool on_ladder = feet.find("ladder") != std::string::npos;
-    const float fall_distance = sdk::actor::fall_distance(player.actor.address());
+    const float fall_distance = sdk::actor::fall_distance(player.actor);
     if (on_ladder && (fall_distance <= 0.5F || fall_distance + 0.05F < state.ladder_fall_before)) {
         reset_state(&clutch);
         return;
@@ -543,7 +546,7 @@ void start_clutch(Clutch& clutch, const View& player, World& world, const Settin
             state.last_ladder_failure.clear();
             state.ladder_plan = std::move(plan);
             state.ladder_assist = false;
-            state.ladder_fall_before = sdk::actor::fall_distance(player.actor.address());
+            state.ladder_fall_before = sdk::actor::fall_distance(player.actor);
             path = state.ladder_plan->path;
         } else {
             ladder_failed = true;
@@ -632,13 +635,13 @@ void pre_tick(Clutch& clutch, const View& player, World& world) {
     planner.graph.forward = logic::scaffold::physical(Key::forward);
     const std::string& feet = world.name({floor_of(player.x), floor_of(player.y), floor_of(player.z)});
     Status status;
-    if (const auto health = sdk::actor::attribute(player.actor.address(), sdk::actor::Attribute::health)) {
+    if (const auto health = sdk::actor::attribute(player.actor, sdk::actor::Attribute::health)) {
         status.health = health->current;
     }
-    status.in_liquid = sdk::actor::in_liquid(player.actor.address());
+    status.in_liquid = sdk::actor::in_liquid(player.actor);
     status.on_ladder = feet.find("ladder") != std::string::npos || feet.find("vine") != std::string::npos;
     const bool have_blocks = have_block(clutch, player.actor.address());
-    const bool have_ladder = clutch.auto_ladder() && ladder_slot(player.actor.address()) != -1;
+    const bool have_ladder = clutch.auto_ladder() && ladder_slot(player.actor) != -1;
     if (sdk::actor::is_flying() || status.in_liquid || (!have_blocks && !have_ladder) ||
         (!settings.on_void && !settings.on_lethal_fall && !settings.on_more_than)) {
         reset_state(&clutch);
@@ -729,7 +732,7 @@ void pre_tick(Clutch& clutch, const View& player, World& world) {
     if (state.ladder_plan && !state.ladder_assist && state.path && state.path->placement &&
         state.path->placement->pending.empty() && !state.path->failed()) {
         state.ladder_assist = true;
-        state.ladder_fall_before = sdk::actor::fall_distance(player.actor.address());
+        state.ladder_fall_before = sdk::actor::fall_distance(player.actor);
     }
 }
 
@@ -799,12 +802,13 @@ void finish(std::uintptr_t actor) {
     }
     release_input();
     if (actor != 0) {
-        logic::scaffold::apply_input(sdk::actor::move_input_state(actor));
+        logic::scaffold::apply_input(sdk::actor::move_input_state(sdk::Actor::from_address(actor)));
     }
     state = State{};
 }
 
 void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
+    const auto player_actor = sdk::as_actor(local_player_ref);
     const auto actor = local_player_ref.address();
     Clutch* clutch = module();
     if (clutch == nullptr || actor == 0) {
@@ -814,7 +818,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
         return;
     }
     View player;
-    if (!sdk::actor::read_view(sdk::as_actor(local_player_ref), player)) {
+    if (!sdk::actor::read_view(player_actor, player)) {
         return;
     }
     if (!state.active) {
@@ -852,7 +856,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
         }
     }
     if (state.owns_input) {
-        logic::scaffold::apply_input(sdk::actor::move_input_state(actor));
+        logic::scaffold::apply_input(sdk::actor::move_input_state(player_actor));
     }
 }
 

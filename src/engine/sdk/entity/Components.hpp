@@ -2,6 +2,7 @@
 
 #include "engine/sdk/Layout.hpp"
 #include "engine/sdk/entity/Lookup.hpp"
+#include "engine/sdk/entity/component/StateVector.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -11,8 +12,8 @@ namespace cortisol::engine::sdk::entity::component {
 
 // {position xyz, previous position xyz, delta xyz}
 inline constexpr std::uint32_t kStateVector = type_hash("StateVectorComponent");
-inline constexpr std::size_t kStateVectorSize = 36;
-inline constexpr std::uintptr_t kStateVectorDelta = 24;
+inline constexpr std::size_t kStateVectorSize = sizeof(StateVector);
+inline constexpr std::uintptr_t kStateVectorDelta = offsetof(StateVector, velocity);
 // {pitch, yaw, previous pitch, previous yaw}
 inline constexpr std::uint32_t kActorRotation = type_hash("ActorRotationComponent");
 inline constexpr std::size_t kActorRotationSize = 16;

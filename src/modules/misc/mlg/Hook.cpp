@@ -109,7 +109,7 @@ Mlg* module() {
 }
 
 std::string block_name(std::uintptr_t player, int x, int y, int z) {
-    return sdk::world::bare_block_name(sdk::world::block_at(player, x, y, z));
+    return sdk::world::bare_block_name(sdk::world::block_at(sdk::LocalPlayer::from_address(player), x, y, z));
 }
 
 bool liquid(std::string_view name) {
@@ -123,7 +123,7 @@ struct Body {
     bool on_ground = false;
 };
 
-bool read_body(std::uintptr_t player, Body& out) {
+bool read_body(sdk::Actor player, Body& out) {
     const std::uintptr_t vector = sdk::entity::find_component(player, kStateVector, kStateVectorSize);
     return sdk::entity::read_floats(vector, out.position, 3) &&
         sdk::entity::read_floats(vector + kDelta, out.motion, 3) &&
@@ -146,7 +146,7 @@ std::optional<Block> predict_landing(std::uintptr_t player, const Body& body) {
             for (int z = static_cast<int>(std::floor(low[2] + motion[2]));
                  z <= static_cast<int>(std::floor(high[2] + motion[2] - 1.0e-4)); ++z) {
                 for (int y = static_cast<int>(std::floor(low[1])); y >= static_cast<int>(std::floor(next_y)); --y) {
-                    if (sdk::world::solid_at(player, x, y, z) && y + 1 > next_y && (!landing || y > landing->y)) {
+                    if (sdk::world::solid_at(sdk::LocalPlayer::from_address(player), x, y, z) && y + 1 > next_y && (!landing || y > landing->y)) {
                         landing = Block{x, y, z};
                     }
                 }
@@ -177,7 +177,7 @@ float ground_distance(std::uintptr_t player, const Body& body) {
     const int x = static_cast<int>(std::floor(body.position[0]));
     const int z = static_cast<int>(std::floor(body.position[2]));
     for (int y = static_cast<int>(std::floor(body.box[1])); y > kWorldBottom; --y) {
-        if (sdk::world::solid_at(player, x, y, z)) {
+        if (sdk::world::solid_at(sdk::LocalPlayer::from_address(player), x, y, z)) {
             return body.box[1] - static_cast<float>(y);
         }
     }
@@ -194,7 +194,7 @@ int enchant(const std::vector<std::pair<int, int>>& enchants, int id) {
 }
 
 // fall damage after jump boost, the armour's protection and feather falling, and resistance
-float fall_damage(std::uintptr_t player, float distance) {
+float fall_damage(sdk::Actor player, float distance) {
     float reduction = 0.0F;
     if (const auto boost = sdk::actor::effect(player, sdk::actor::Effect::jump_boost)) {
         reduction = static_cast<float>(boost->amplifier) + 1.0F;
@@ -204,12 +204,12 @@ float fall_damage(std::uintptr_t player, float distance) {
         return 0.0F;
     }
     std::uint32_t self = 0;
-    if (!sdk::entity::read_bytes(player + kContextIdentifier, &self, sizeof(self))) {
+    if (!sdk::entity::read_bytes(player.address() + kContextIdentifier, &self, sizeof(self))) {
         return damage;
     }
     int points = 0;
     for (int piece = 0; piece < 4; ++piece) {
-        const auto enchants = sdk::actor::stack_enchants(targeting::armor_stack(player, self, piece));
+        const auto enchants = sdk::actor::stack_enchants(targeting::armor_stack(player.address(), self, piece));
         if (const int protection = enchant(enchants, kProtection); protection > 0) {
             points += static_cast<int>(std::floor((6.0F + protection * protection) / 3.0F * 0.75F));
         }
@@ -226,14 +226,15 @@ float fall_damage(std::uintptr_t player, float distance) {
 }
 
 bool should_activate(const Mlg& mlg, std::uintptr_t player, const Body& body) {
+    const auto player_ref = sdk::Actor::from_address(player);
     if (rendering::is_menu_visible() || !rendering::is_game_cursor_locked()) {
         return false;
     }
     const int fx = static_cast<int>(std::floor(body.position[0]));
     const int fz = static_cast<int>(std::floor(body.position[2]));
     const std::string feet = block_name(player, fx, static_cast<int>(std::floor(body.box[1] + 0.1F)), fz);
-    if (state.accumulated_fall < 2.0 || body.motion[1] == 0.0F || sdk::actor::is_creative(player) ||
-        sdk::actor::is_flying() || sdk::actor::in_liquid(player) || feet == "web" || feet == "ladder" ||
+    if (state.accumulated_fall < 2.0 || body.motion[1] == 0.0F || sdk::actor::is_creative(player_ref) ||
+        sdk::actor::is_flying() || sdk::actor::in_liquid(player_ref) || feet == "web" || feet == "ladder" ||
         feet == "vine" || body.on_ground) {
         return false;
     }
@@ -254,8 +255,8 @@ bool should_activate(const Mlg& mlg, std::uintptr_t player, const Body& body) {
     if (distance <= 0.0F) {
         return false;
     }
-    const float damage = fall_damage(player, distance);
-    const auto health = sdk::actor::attribute(player, sdk::actor::Attribute::health);
+    const float damage = fall_damage(player_ref, distance);
+    const auto health = sdk::actor::attribute(player_ref, sdk::actor::Attribute::health);
     const float remaining = (health ? health->current : 20.0F) - damage;
     if (mlg.on_x_damage() && damage >= static_cast<float>(mlg.health())) {
         return true;
@@ -263,11 +264,11 @@ bool should_activate(const Mlg& mlg, std::uintptr_t player, const Body& body) {
     return mlg.on_lethal_fall() && remaining <= 0.0F;
 }
 
-bool hotbar(std::uintptr_t player, int slot, sdk::actor::HeldItem& item) {
+bool hotbar(sdk::Actor player, int slot, sdk::actor::HeldItem& item) {
     return sdk::actor::hotbar_item(player, slot, item) && item.count > 0 && !item.name.empty() && item.name != "air";
 }
 
-bool inventory(std::uintptr_t player, int slot, sdk::actor::HeldItem& item) {
+bool inventory(sdk::Actor player, int slot, sdk::actor::HeldItem& item) {
     return sdk::actor::inventory_item(player, kHotbarSlots + slot, item) && item.count > 0 && !item.name.empty() &&
         item.name != "air";
 }
@@ -275,7 +276,7 @@ bool inventory(std::uintptr_t player, int slot, sdk::actor::HeldItem& item) {
 int find_hotbar(std::uintptr_t player, std::string_view name) {
     sdk::actor::HeldItem item;
     for (int slot = 0; slot < kHotbarSlots; ++slot) {
-        if (hotbar(player, slot, item) && item.name == name) {
+        if (hotbar(sdk::Actor::from_address(player), slot, item) && item.name == name) {
             return slot;
         }
     }
@@ -285,7 +286,7 @@ int find_hotbar(std::uintptr_t player, std::string_view name) {
 int find_inventory(std::uintptr_t player, std::string_view name) {
     sdk::actor::HeldItem item;
     for (int slot = 0; slot < kInventorySlots; ++slot) {
-        if (inventory(player, slot, item) && item.name == name) {
+        if (inventory(sdk::Actor::from_address(player), slot, item) && item.name == name) {
             return slot;
         }
     }
@@ -294,14 +295,15 @@ int find_inventory(std::uintptr_t player, std::string_view name) {
 
 // an empty hotbar slot, or one holding something the original is allowed to swap away
 int replace_slot(std::uintptr_t player) {
+    const auto player_ref = sdk::Actor::from_address(player);
     sdk::actor::HeldItem item;
     for (int slot = 0; slot < kHotbarSlots; ++slot) {
-        if (!hotbar(player, slot, item)) {
+        if (!hotbar(player_ref, slot, item)) {
             return slot;
         }
     }
     for (int slot = 0; slot < kHotbarSlots; ++slot) {
-        if (hotbar(player, slot, item) &&
+        if (hotbar(player_ref, slot, item) &&
             std::none_of(std::begin(kNonRemovable), std::end(kNonRemovable), [&](std::string_view kept) {
                 return item.name == kept;
             })) {
@@ -343,7 +345,7 @@ Result open_inventory(const Mlg& mlg, std::uintptr_t player) {
     if (state.gui_opened && Clock::now() - state.opened_at < kOpenGrace) {
         return Result::pending;
     }
-    if (click_ready(mlg) && sdk::ui::open_inventory(player)) {
+    if (click_ready(mlg) && sdk::ui::open_inventory(sdk::LocalPlayer::from_address(player))) {
         state.click_timer = Clock::now();
         state.click_wait = mlg.click_delay();
         state.gui_opened = true;
@@ -355,12 +357,13 @@ Result open_inventory(const Mlg& mlg, std::uintptr_t player) {
 // hotbar: select it; inventory: open the screen, swap it onto the hotbar, the next tick finds it there
 Result equip(const Mlg& mlg, std::uintptr_t player, std::string_view name, bool hotbar_only_ok, int inventory_slot,
              int hotbar_slot) {
+    const auto player_ref = sdk::Actor::from_address(player);
     if (hotbar_slot >= 0) {
         if (const Result closed = close_inventory(mlg); closed != Result::success) {
             return closed;
         }
-        if (sdk::actor::selected_slot(player) != hotbar_slot) {
-            sdk::actor::select_slot(player, hotbar_slot);
+        if (sdk::actor::selected_slot(player_ref) != hotbar_slot) {
+            sdk::actor::select_slot(player_ref, hotbar_slot);
         }
         return Result::success;
     }
@@ -447,7 +450,7 @@ bool looking_at_water(std::uintptr_t player, const Body& body, const sdk::actor:
         if (x == water.x && y == water.y && z == water.z && liquid(name)) {
             return true;
         }
-        if (sdk::world::solid_at(player, x, y, z)) {
+        if (sdk::world::solid_at(sdk::LocalPlayer::from_address(player), x, y, z)) {
             return false;
         }
     }
@@ -534,9 +537,10 @@ Result place(const Mlg& mlg, std::uintptr_t player, const Body& body, const sdk:
 }
 
 void logic_tick(Mlg& mlg, std::uintptr_t player) {
+    const auto player_ref = sdk::Actor::from_address(player);
     Body body;
     sdk::actor::View view;
-    if (!read_body(player, body) || !sdk::actor::read_view(sdk::Actor::from_address(player), view)) {
+    if (!read_body(player_ref, body) || !sdk::actor::read_view(player_ref, view)) {
         return;
     }
     if (state.use_down) {
@@ -631,7 +635,7 @@ void logic_tick(Mlg& mlg, std::uintptr_t player) {
         aim_at(body, state.last_place, true, view.yaw);
         logic::scaffold::rotate_to(state.aim_yaw, state.aim_pitch, mlg.aim_speed(), 0.1F, true);
         sdk::actor::HeldItem held;
-        const bool holding = sdk::actor::held_item(player, held) && held.name == kBucket;
+        const bool holding = sdk::actor::held_item(player_ref, held) && held.name == kBucket;
         if (!holding) {
             const int slot = find_hotbar(player, kBucket);
             const Result equipped =

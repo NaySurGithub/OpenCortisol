@@ -34,7 +34,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
     }
     scanned_at = now;
     std::vector<sdk::world::Storage> found;
-    sdk::world::collect_storage(player, kChunkRadius, found);
+    sdk::world::collect_storage(local_player_ref, kChunkRadius, found);
     esp->publish(std::move(found));
 }
 

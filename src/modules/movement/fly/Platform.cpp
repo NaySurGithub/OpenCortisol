@@ -36,8 +36,8 @@ void restore_all(std::uintptr_t player) {
     const std::uintptr_t bedrock = sdk::world::invisible_bedrock();
     for (const auto& [position, original] : placed) {
         // the server may have put a real block there since; only our own bedrock gets swapped back
-        if (sdk::world::block_at(player, position[0], position[1], position[2]) == bedrock) {
-            sdk::world::set_block(player, position[0], position[1], position[2], original);
+        if (sdk::world::block_at(sdk::LocalPlayer::from_address(player), position[0], position[1], position[2]) == bedrock) {
+            sdk::world::set_block(sdk::LocalPlayer::from_address(player), position[0], position[1], position[2], original);
         }
     }
     placed.clear();
@@ -72,7 +72,7 @@ void on_write(std::uintptr_t) {
     }
     const std::uintptr_t bedrock = sdk::world::invisible_bedrock();
     float box[6]{};
-    if (bedrock == 0 || !sdk::entity::read_floats(sdk::entity::find_component(player, kShape, kShapeSize), box, 6)) {
+    if (bedrock == 0 || !sdk::entity::read_floats(sdk::entity::find_component(sdk::Actor::from_address(player), kShape, kShapeSize), box, 6)) {
         return;
     }
     const int layer = static_cast<int>(std::floor(box[1])) - 1;
@@ -89,8 +89,8 @@ void on_write(std::uintptr_t) {
             ++it;
             continue;
         }
-        if (sdk::world::block_at(player, it->first[0], it->first[1], it->first[2]) == bedrock) {
-            sdk::world::set_block(player, it->first[0], it->first[1], it->first[2], it->second);
+        if (sdk::world::block_at(sdk::LocalPlayer::from_address(player), it->first[0], it->first[1], it->first[2]) == bedrock) {
+            sdk::world::set_block(sdk::LocalPlayer::from_address(player), it->first[0], it->first[1], it->first[2], it->second);
         }
         it = placed.erase(it);
     }
@@ -98,8 +98,8 @@ void on_write(std::uintptr_t) {
         if (placed.contains(position)) {
             continue;
         }
-        const std::uintptr_t current = sdk::world::block_at(player, position[0], position[1], position[2]);
-        if (is_air(current) && sdk::world::set_block(player, position[0], position[1], position[2], bedrock)) {
+        const std::uintptr_t current = sdk::world::block_at(sdk::LocalPlayer::from_address(player), position[0], position[1], position[2]);
+        if (is_air(current) && sdk::world::set_block(sdk::LocalPlayer::from_address(player), position[0], position[1], position[2], bedrock)) {
             placed.emplace(position, current);
         }
     }

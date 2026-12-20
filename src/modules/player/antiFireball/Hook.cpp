@@ -183,7 +183,7 @@ std::optional<Vec> intercept(const Box& box, const Vec& start, const Vec& end) {
 
 bool solid_at(std::uintptr_t player, const Vec& point) {
     const std::uintptr_t block =
-        sdk::world::block_at(player, static_cast<int>(std::floor(point[0])), static_cast<int>(std::floor(point[1])),
+        sdk::world::block_at(sdk::LocalPlayer::from_address(player), static_cast<int>(std::floor(point[0])), static_cast<int>(std::floor(point[1])),
                              static_cast<int>(std::floor(point[2])));
     return block != 0 && sdk::world::is_solid(sdk::world::block_name(block));
 }
@@ -218,7 +218,7 @@ std::array<float, 2> rotation_to(const Self& self, const Vec& target) {
     return {yaw_to(self.feet, target), pitch_to(self.eye, target)};
 }
 
-bool read_self(std::uintptr_t player, Self& out) {
+bool read_self(sdk::Actor player, Self& out) {
     float box[6]{};
     float rotation[2]{};
     if (!sdk::entity::read_floats(sdk::entity::find_component(player, kShape, kShapeSize), box, 6) ||
@@ -226,8 +226,8 @@ bool read_self(std::uintptr_t player, Self& out) {
                                   2)) {
         return false;
     }
-    out.player = player;
-    read(player + kContextIdentifier, out.identifier);
+    out.player = player.address();
+    read(player.address() + kContextIdentifier, out.identifier);
     out.feet = {(box[0] + box[3]) * 0.5F, box[1], (box[2] + box[5]) * 0.5F};
     out.eye = {out.feet[0], out.feet[1] + kEyeHeight, out.feet[2]};
     out.pitch = rotation[0];
@@ -235,11 +235,11 @@ bool read_self(std::uintptr_t player, Self& out) {
     return true;
 }
 
-bool fireball_type(std::uintptr_t player, std::uint32_t identifier) {
+bool fireball_type(sdk::Actor player, std::uint32_t identifier) {
     if (const auto found = state.is_fireball.find(identifier); found != state.is_fireball.end()) {
         return found->second;
     }
-    const std::uintptr_t actor = sdk::actor::actor_of(sdk::Actor::from_address(player), identifier).address();
+    const std::uintptr_t actor = sdk::actor::actor_of(player, identifier).address();
     std::string type = actor != 0 ? abi::read_string(actor + layout::NameTag::ActorIdentifier, 160) : std::string();
     if (const auto bracket = type.find('<'); bracket != std::string::npos) {
         type.resize(bracket);
@@ -253,11 +253,12 @@ bool fireball_type(std::uintptr_t player, std::uint32_t identifier) {
 }
 
 bool read_ball(std::uintptr_t player, std::uint32_t identifier, Ball& out) {
+    const auto player_ref = sdk::Actor::from_address(player);
     float vector[9]{};
     float box[6]{};
-    if (!sdk::entity::read_floats(sdk::entity::find_component(player, identifier, kStateVector, kStateVectorSize),
+    if (!sdk::entity::read_floats(sdk::entity::find_component(player_ref, identifier, kStateVector, kStateVectorSize),
                                   vector, 9) ||
-        !sdk::entity::read_floats(sdk::entity::find_component(player, identifier, kShape, kShapeSize), box, 6)) {
+        !sdk::entity::read_floats(sdk::entity::find_component(player_ref, identifier, kShape, kShapeSize), box, 6)) {
         return false;
     }
     out.identifier = identifier;
@@ -401,8 +402,9 @@ bool can_acquire() {
 }
 
 void attack_directly(std::uintptr_t player, std::uint32_t identifier, const Vec& at) {
-    sdk::actor::swing(player);
-    sdk::actor::attack(player, sdk::actor::actor_of(sdk::Actor::from_address(player), identifier).address(), at.data());
+    const auto player_ref = sdk::Actor::from_address(player);
+    sdk::actor::swing(player_ref);
+    sdk::actor::attack(player_ref, sdk::actor::actor_of(player_ref, identifier), at.data());
 }
 
 void stop_moving(const AntiFireball& anti) {
@@ -468,12 +470,13 @@ void select_target(const AntiFireball& anti, const Self& self,
 
 void refresh(std::uintptr_t player, const std::array<targeting::Target, targeting::max_targets>& targets,
              std::size_t count) {
+    const auto player_ref = sdk::Actor::from_address(player);
     std::array<sdk::entity::Found, kMaxEntities> found{};
-    const std::size_t entities = sdk::entity::each_with(player, kStateVector, kStateVector, kStateVectorSize, found);
+    const std::size_t entities = sdk::entity::each_with(player_ref, kStateVector, kStateVector, kStateVectorSize, found);
     std::unordered_map<std::uint32_t, bool> present;
     for (std::size_t index = 0; index < entities; ++index) {
         const std::uint32_t identifier = found[index].identifier;
-        if (!fireball_type(player, identifier)) {
+        if (!fireball_type(player_ref, identifier)) {
             continue;
         }
         present[identifier] = true;
@@ -566,7 +569,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
         return;
     }
     Self self;
-    if (!read_self(player, self)) {
+    if (!read_self(sdk::as_actor(local_player_ref), self)) {
         return;
     }
     const auto now = Clock::now();
@@ -602,7 +605,7 @@ bool any_walk_key() {
 }
 
 // the game only sets a key's move bit when the key goes down, so one we cleared stays off while it's still held
-void repress_walk_keys(std::uintptr_t player) {
+void repress_walk_keys(sdk::Actor player) {
     using platform::input::Action;
     const std::uintptr_t input = sdk::actor::move_input_state(player);
     if (input == 0) {
@@ -632,10 +635,10 @@ void on_write(std::uintptr_t packet) {
         state.hold_until_release = false;
     }
     if (state.stopping || state.hold_until_release) {
-        sdk::actor::clear_walk_input(player);
+        sdk::actor::clear_walk_input(sdk::Actor::from_address(player));
     } else if (state.repress) {
         state.repress = false;
-        repress_walk_keys(player);
+        repress_walk_keys(sdk::Actor::from_address(player));
     }
     if (state.aiming && state.silent) {
         const float rotation[2]{state.silent_pitch, state.silent_yaw};

@@ -164,7 +164,7 @@ bool read_game(engine::sdk::LocalPlayer player, Raw& raw) {
         }
     }
     raw.player = player;
-    raw.registry = engine::sdk::entity::registry_of(player.address());
+    raw.registry = engine::sdk::entity::registry_of(engine::sdk::as_actor(player));
     raw.sampled_at = Clock::now();
     return true;
 }
@@ -172,7 +172,7 @@ bool read_game(engine::sdk::LocalPlayer player, Raw& raw) {
 // windows: the frame's own view and projection, so bobbing, f5, zoom and sprint fov all line up
 bool from_game(engine::sdk::LocalPlayer player, const ImVec2& display) {
     Raw raw;
-    const auto registry = engine::sdk::entity::registry_of(player.address());
+    const auto registry = engine::sdk::entity::registry_of(engine::sdk::as_actor(player));
     {
         std::lock_guard lock(captured_mutex);
         if (current(presented, player, registry, Clock::now())) {
@@ -212,7 +212,7 @@ bool from_game(engine::sdk::LocalPlayer player, const ImVec2& display) {
 bool from_player(engine::sdk::LocalPlayer player, const float* state, const ImVec2& display) {
     float rotation[2]{};
     if (!engine::sdk::entity::read_floats(
-            engine::sdk::entity::find_component(player.address(), kActorRotation, kActorRotationSize), rotation, 2) ||
+            engine::sdk::entity::find_component(engine::sdk::as_actor(player), kActorRotation, kActorRotationSize), rotation, 2) ||
         !std::isfinite(rotation[1])) {
         return false;
     }
@@ -260,7 +260,7 @@ void update() {
         return;
     }
     float state[6]{};
-    if (!engine::sdk::entity::read_floats(engine::sdk::entity::find_component(player.address(), kStateVector, kStateVectorSize),
+    if (!engine::sdk::entity::read_floats(engine::sdk::entity::find_component(engine::sdk::as_actor(player), kStateVector, kStateVectorSize),
                                           state, 6) ||
         !std::isfinite(state[0])) {
         return;
@@ -299,7 +299,7 @@ void capture() {
 }
 
 std::optional<CameraEye> latest_camera_eye(engine::sdk::LocalPlayer player) {
-    const auto registry = engine::sdk::entity::registry_of(player.address());
+    const auto registry = engine::sdk::entity::registry_of(engine::sdk::as_actor(player));
     std::lock_guard lock(captured_mutex);
     return current(captured, player, registry, Clock::now()) ? eye_of(captured) : std::nullopt;
 }
@@ -388,7 +388,7 @@ bool render_offset(std::uint32_t identifier, const float* tick_position, float* 
     float drawn[3]{};
     if (!player ||
         !engine::sdk::entity::read_floats(
-            engine::sdk::entity::find_component(player.address(), identifier, kRenderPosition, kRenderPositionSize), drawn, 3)) {
+            engine::sdk::entity::find_component(engine::sdk::as_actor(player), identifier, kRenderPosition, kRenderPositionSize), drawn, 3)) {
         return false;
     }
     float squared = 0.0F;

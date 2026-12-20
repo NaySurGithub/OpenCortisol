@@ -93,8 +93,9 @@ std::vector<int> target_slots(const Refill& refill, Read read) {
 }
 
 bool worth_running(const Refill& refill, std::uintptr_t player) {
+    const auto player_ref = sdk::Actor::from_address(player);
     const auto hotbar = [&](int slot, sdk::actor::HeldItem& item) {
-        return sdk::actor::hotbar_item(player, slot, item) && item.count > 0 && !item.name.empty() &&
+        return sdk::actor::hotbar_item(player_ref, slot, item) && item.count > 0 && !item.name.empty() &&
             item.name != "air";
     };
     if (target_slots(refill, hotbar).empty()) {
@@ -102,7 +103,7 @@ bool worth_running(const Refill& refill, std::uintptr_t player) {
     }
     for (int slot = kHotbarSlots; slot < kHotbarSlots + kInventorySlots; ++slot) {
         sdk::actor::HeldItem item;
-        if (sdk::actor::inventory_item(player, slot, item) && item.count > 0 && healing(refill, item)) {
+        if (sdk::actor::inventory_item(player_ref, slot, item) && item.count > 0 && healing(refill, item)) {
             return true;
         }
     }
@@ -209,7 +210,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
         return;
     }
     if (!state.open_requested && !screen_up) {
-        state.open_requested = sdk::ui::open_inventory(player);
+        state.open_requested = sdk::ui::open_inventory(local_player_ref);
         state.requested_at = now;
     }
 }

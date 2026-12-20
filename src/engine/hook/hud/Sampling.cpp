@@ -32,10 +32,10 @@ constexpr float kHitboxBorder = 0.1F;
 Clock::time_point published_at{};
 
 void on_turn(sdk::LocalPlayer local_player_ref, float*) {
-    const auto player = local_player_ref.address();
+    const auto actor = sdk::as_actor(local_player_ref);
     float live[2]{};
-    if (player != 0 &&
-        sdk::entity::read_floats(sdk::entity::find_component(player, kActorRotation, kActorRotationSize), live, 2)) {
+    if (actor &&
+        sdk::entity::read_floats(sdk::entity::find_component(actor, kActorRotation, kActorRotationSize), live, 2)) {
         sdk::actor::publish_yaw(live[1]);
     }
     const auto now = Clock::now();
@@ -43,12 +43,11 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
         return;
     }
     published_at = now;
-    const std::uintptr_t actor = player;
     float position[3]{};
     float box[6]{};
     float rotation[2]{};
     sdk::actor::Status status;
-    if (actor != 0 &&
+    if (actor &&
         sdk::entity::read_floats(sdk::entity::find_component(actor, kStateVector, kStateVectorSize), position, 3) &&
         sdk::entity::read_floats(sdk::entity::find_component(actor, kShape, kShapeSize), box, 6) &&
         sdk::entity::read_floats(sdk::entity::find_component(actor, kActorRotation, kActorRotationSize), rotation, 2)) {
@@ -104,8 +103,8 @@ bool intercept(const double origin[3], const double direction[3], const float lo
 
 void on_attack(std::uintptr_t, std::uintptr_t target) {
     auto* display = client::feature::Manager::instance().find<client::feature::impl::overlay::ReachDisplay>();
-    const std::uintptr_t player = sdk::actor::local_player().address();
-    if (display == nullptr || !display->is_enabled() || target == 0 || player == 0) {
+    const auto player = sdk::as_actor(sdk::actor::local_player());
+    if (display == nullptr || !display->is_enabled() || target == 0 || !player) {
         return;
     }
     float player_box[6]{};
@@ -116,7 +115,7 @@ void on_attack(std::uintptr_t, std::uintptr_t target) {
         !sdk::entity::read_floats(sdk::entity::find_component(player, kStateVector, kStateVectorSize), position, 3) ||
         !sdk::entity::read_floats(sdk::entity::find_component(player, kActorRotation, kActorRotationSize), rotation,
                                   2) ||
-        !sdk::entity::read_floats(sdk::entity::find_component(target, kShape, kShapeSize), target_box, 6)) {
+        !sdk::entity::read_floats(sdk::entity::find_component(sdk::Actor::from_address(target), kShape, kShapeSize), target_box, 6)) {
         return;
     }
     const double eye[3]{position[0], player_box[1] + kEyeHeight, position[2]};

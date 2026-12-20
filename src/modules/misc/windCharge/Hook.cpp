@@ -48,7 +48,7 @@ WindCharge* module() {
     return client::feature::Manager::instance().enabled<WindCharge>();
 }
 
-int find_wind_charge_slot(std::uintptr_t player) {
+int find_wind_charge_slot(sdk::Actor player) {
     for (int slot = 0; slot < kHotbarSlots; ++slot) {
         sdk::actor::HeldItem item;
         if (sdk::actor::hotbar_item(player, slot, item) && item.name == "wind_charge") {
@@ -58,7 +58,7 @@ int find_wind_charge_slot(std::uintptr_t player) {
     return -1;
 }
 
-void press_jump(std::uintptr_t player, bool down) {
+void press_jump(sdk::Actor player, bool down) {
     sdk::actor::set_move_input(sdk::actor::move_input_state(player),
                                down ? sdk::actor::move_jump | sdk::actor::move_jump_pressed : sdk::actor::move_jump,
                                down);
@@ -71,7 +71,7 @@ void release_inputs(std::uintptr_t player) {
         state.use_down = false;
     }
     if (state.jump_down && player != 0) {
-        press_jump(player, false);
+        press_jump(sdk::Actor::from_address(player), false);
     }
 }
 
@@ -80,24 +80,25 @@ void finish(std::uintptr_t player) {
     state.turn.reset();
     silent_rotation::release(&state);
     if (player != 0 && state.saved_slot != -1) {
-        sdk::actor::select_slot(player, state.saved_slot);
+        sdk::actor::select_slot(sdk::Actor::from_address(player), state.saved_slot);
     }
     state = State{};
 }
 
 // false once the run is over: turn down, throw the charge at your feet, jump with it
 bool game_tick(const WindCharge& charge, std::uintptr_t player, const sdk::actor::View& view) {
+    const auto player_ref = sdk::Actor::from_address(player);
     if (state.use_down) {
         platform::input::send(platform::input::Action::use, false);
         state.use_down = false;
     }
     switch (state.phase) {
     case Phase::select: {
-        const int slot = find_wind_charge_slot(player);
+        const int slot = find_wind_charge_slot(player_ref);
         if (slot == -1 || !view.on_ground) {
             break;
         }
-        sdk::actor::select_slot(player, slot);
+        sdk::actor::select_slot(player_ref, slot);
         if (charge.silent_aim() && silent_rotation::held_by_other(&state)) {
             break;
         }
@@ -126,7 +127,7 @@ bool game_tick(const WindCharge& charge, std::uintptr_t player, const sdk::actor
         break;
     }
     case Phase::jump:
-        press_jump(player, true);
+        press_jump(player_ref, true);
         state.phase = Phase::done;
         break;
     case Phase::done:
@@ -136,6 +137,7 @@ bool game_tick(const WindCharge& charge, std::uintptr_t player, const sdk::actor
 }
 
 void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
+    const auto player_actor = sdk::as_actor(local_player_ref);
     const auto player = local_player_ref.address();
     WindCharge* charge = module();
     std::lock_guard lock(state_mutex);
@@ -146,18 +148,18 @@ void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
         return;
     }
     sdk::actor::View view;
-    if (!sdk::actor::read_view(sdk::as_actor(local_player_ref), view)) {
+    if (!sdk::actor::read_view(player_actor, view)) {
         return;
     }
     // only on the ground with a charge in the hotbar, otherwise it switches straight back off
     if (!state.running) {
         state.running = true;
-        if (find_wind_charge_slot(player) == -1 || !view.on_ground) {
+        if (find_wind_charge_slot(player_actor) == -1 || !view.on_ground) {
             finish(player);
             charge->set_enabled(false);
             return;
         }
-        state.saved_slot = sdk::actor::selected_slot(player);
+        state.saved_slot = sdk::actor::selected_slot(player_actor);
         state.ticked_at = Clock::now();
     }
     const auto now = Clock::now();

@@ -56,7 +56,7 @@ bool collides(std::uintptr_t actor, const float* box, float dx, float dz) {
     for (int x = min_x; x <= max_x; ++x) {
         for (int y = min_y; y <= max_y; ++y) {
             for (int z = min_z; z <= max_z; ++z) {
-                if (sdk::world::solid_or_unknown_at(actor, x, y, z)) {
+                if (sdk::world::solid_or_unknown_at(sdk::LocalPlayer::from_address(actor), x, y, z)) {
                     return true;
                 }
             }
@@ -73,13 +73,13 @@ void release_jump() {
     state.pending = false;
 }
 
-bool moving_forward(std::uintptr_t actor, std::uint32_t raw) {
+bool moving_forward(sdk::Actor actor, std::uint32_t raw) {
     float direction[2]{};
     return (sdk::actor::move_direction(actor, direction) && direction[1] > 0.0F) ||
         (raw & sdk::actor::move_forward) != 0;
 }
 
-void tick(std::uintptr_t actor) {
+void tick(sdk::Actor actor) {
     if (enabled<Freecam>()) {
         return;
     }
@@ -106,7 +106,7 @@ void tick(std::uintptr_t actor) {
         return;
     }
     const float yaw = rotation[1] * kRadians;
-    if (collides(actor, box, 0.0F, 0.0F) || collides(actor, box, -std::sin(yaw) * kAhead, std::cos(yaw) * kAhead)) {
+    if (collides(actor.address(), box, 0.0F, 0.0F) || collides(actor.address(), box, -std::sin(yaw) * kAhead, std::cos(yaw) * kAhead)) {
         return;
     }
     sdk::actor::set_move_input(input, sdk::actor::move_jump | sdk::actor::move_jump_pressed, true);
@@ -131,7 +131,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
         return;
     }
     state.ticked_at = now;
-    tick(player);
+    tick(sdk::as_actor(local_player_ref));
 }
 
 void install() {

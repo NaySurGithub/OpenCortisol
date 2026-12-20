@@ -1,3 +1,4 @@
+#include "engine/sdk/entity/Identifier.hpp"
 #include "engine/hook/Manager.hpp"
 
 #include "modules/Manager.hpp"
@@ -138,23 +139,16 @@ std::mt19937& engine() {
     return generator;
 }
 
-std::uint32_t identifier_of(std::uintptr_t actor) {
-    std::uint32_t identifier = 0;
-    return actor != 0 && sdk::entity::read_bytes(actor + kContextIdentifier, &identifier, sizeof(identifier))
-        ? identifier
-        : 0;
-}
-
-bool gliding(std::uintptr_t player) {
+bool gliding(sdk::Actor player) {
     return sdk::actor::has_flag(player, sdk::actor::flag::gliding);
 }
 
-bool using_item(std::uintptr_t player) {
+bool using_item(sdk::Actor player) {
     return sdk::actor::has_flag(player, sdk::actor::flag::using_item);
 }
 
 // the eye's height change since last tick, java's posY - prevPosY
-double vertical_motion(std::uintptr_t player) {
+double vertical_motion(sdk::Actor player) {
     float now[3]{};
     float before[3]{};
     const std::uintptr_t vector = sdk::entity::find_component(player, kStateVector, kStateVectorSize);
@@ -164,17 +158,17 @@ double vertical_motion(std::uintptr_t player) {
     return static_cast<double>(now[1]) - before[1];
 }
 
-bool falling(std::uintptr_t player) {
+bool falling(sdk::Actor player) {
     return !sdk::entity::has_component(player, kOnGround) && vertical_motion(player) < 0.0;
 }
 
 // falling with enough fall behind it for the hit to smash
-bool falling_for_smash(std::uintptr_t player) {
+bool falling_for_smash(sdk::Actor player) {
     return vertical_motion(player) < 0.0 && sdk::actor::fall_distance(player) >= kSmashFall;
 }
 
 bool in_liquid(std::uintptr_t player, const sdk::actor::View& view, std::string_view liquid) {
-    const std::string name = sdk::world::block_name(sdk::world::block_at(player, static_cast<int>(std::floor(view.x)),
+    const std::string name = sdk::world::block_name(sdk::world::block_at(sdk::LocalPlayer::from_address(player), static_cast<int>(std::floor(view.x)),
                                                                          static_cast<int>(std::floor(view.y)),
                                                                          static_cast<int>(std::floor(view.z))));
     return name.find(liquid) != std::string::npos;
@@ -189,23 +183,23 @@ bool can_operate(const AutoMace& mace, std::uintptr_t player) {
     if (rendering::is_menu_visible() || !rendering::is_game_cursor_locked() || player == 0) {
         return false;
     }
-    return !mace.limit_to_items() || sdk::actor::held_matches(player, mace.allowed_items());
+    return !mace.limit_to_items() || sdk::actor::held_matches(sdk::Actor::from_address(player), mace.allowed_items());
 }
 
-bool hotbar(std::uintptr_t player, int slot, sdk::actor::HeldItem& item) {
+bool hotbar(sdk::Actor player, int slot, sdk::actor::HeldItem& item) {
     return sdk::actor::hotbar_item(player, slot, item) && !item.name.empty();
 }
 
 bool is_mace_slot(std::uintptr_t player, int slot) {
     sdk::actor::HeldItem item;
-    return slot >= 0 && slot < kHotbarSlots && hotbar(player, slot, item) && item.name == "mace";
+    return slot >= 0 && slot < kHotbarSlots && hotbar(sdk::Actor::from_address(player), slot, item) && item.name == "mace";
 }
 
 bool is_axe(const sdk::actor::HeldItem& item) {
     return item.name.ends_with("_axe");
 }
 
-bool holding_axe(std::uintptr_t player) {
+bool holding_axe(sdk::Actor player) {
     sdk::actor::HeldItem item;
     return sdk::actor::held_item(player, item) && is_axe(item);
 }
@@ -220,11 +214,12 @@ bool has_mace_in_hotbar(std::uintptr_t player) {
 }
 
 bool configured_mace(const AutoMace& mace, std::uintptr_t player, int slot) {
+    const auto player_ref = sdk::Actor::from_address(player);
     if (!is_mace_slot(player, slot)) {
         return false;
     }
-    const int density = sdk::actor::enchant_level(player, slot, kDensity);
-    const int breach = sdk::actor::enchant_level(player, slot, kBreach);
+    const int density = sdk::actor::enchant_level(player_ref, slot, kDensity);
+    const int breach = sdk::actor::enchant_level(player_ref, slot, kBreach);
     if (mace.automatic_selection()) {
         return density > 0 || breach > 0;
     }
@@ -277,33 +272,34 @@ double estimate_mace_damage(std::uintptr_t player, float fall, std::uint32_t tar
     return damage * (1.0 - reduction);
 }
 
-double score_automatic_mace(std::uintptr_t player, int density, int breach, std::uint32_t target) {
+double score_automatic_mace(sdk::Actor player, int density, int breach, std::uint32_t target) {
     if (sdk::entity::has_component(player, kOnGround)) {
         return breach > 0 ? 0.0 : -1.0;
     }
     const float fall = sdk::actor::fall_distance(player);
     double score = -1.0;
     if (density > 0) {
-        score = estimate_mace_damage(player, fall, target, density, 0);
+        score = estimate_mace_damage(player.address(), fall, target, density, 0);
     }
     if (breach > 0) {
-        score = std::max(score, estimate_mace_damage(player, fall, target, 0, breach));
+        score = std::max(score, estimate_mace_damage(player.address(), fall, target, 0, breach));
     }
     return score;
 }
 
 double score_mace(const AutoMace& mace, std::uintptr_t player, int slot, bool filter_by_enchantment,
                   std::uint32_t target) {
-    if ((mace.smash_only() && !falling_for_smash(player)) || !is_mace_slot(player, slot)) {
+    const auto player_ref = sdk::Actor::from_address(player);
+    if ((mace.smash_only() && !falling_for_smash(player_ref)) || !is_mace_slot(player, slot)) {
         return -1.0;
     }
     if (!filter_by_enchantment) {
         return 0.0;
     }
-    const int density = sdk::actor::enchant_level(player, slot, kDensity);
-    const int breach = sdk::actor::enchant_level(player, slot, kBreach);
+    const int density = sdk::actor::enchant_level(player_ref, slot, kDensity);
+    const int breach = sdk::actor::enchant_level(player_ref, slot, kBreach);
     if (mace.automatic_selection()) {
-        return score_automatic_mace(player, density, breach, target);
+        return score_automatic_mace(player_ref, density, breach, target);
     }
     if (mace.density_type() && density > 0) {
         return 0.0;
@@ -315,7 +311,7 @@ double score_mace(const AutoMace& mace, std::uintptr_t player, int slot, bool fi
 }
 
 int find_best_mace_slot(const AutoMace& mace, std::uintptr_t player, std::uint32_t target, bool exclude_selected) {
-    const int selected = sdk::actor::selected_slot(player);
+    const int selected = sdk::actor::selected_slot(sdk::Actor::from_address(player));
     const bool filter = has_configured_mace(mace, player);
     int best_slot = -1;
     double best_score = -1.0;
@@ -337,7 +333,7 @@ int find_best_mace_slot(const AutoMace& mace, std::uintptr_t player, std::uint32
 }
 
 bool held_mace_ready(const AutoMace& mace, std::uintptr_t player, std::uint32_t target) {
-    return score_mace(mace, player, sdk::actor::selected_slot(player), has_configured_mace(mace, player), target) >=
+    return score_mace(mace, player, sdk::actor::selected_slot(sdk::Actor::from_address(player)), has_configured_mace(mace, player), target) >=
         0.0;
 }
 
@@ -347,7 +343,7 @@ bool should_counter_shield(const AutoMace& mace, std::uintptr_t player, const ta
         (chance < 100.0 && chance <= std::uniform_real_distribution<double>(0.0, 100.0)(engine()))) {
         return false;
     }
-    return target.player && sdk::actor::has_flag(player, target.identifier, sdk::actor::flag::blocking);
+    return target.player && sdk::actor::has_flag(sdk::Actor::from_address(player), target.identifier, sdk::actor::flag::blocking);
 }
 
 void notify(const AutoMace& mace, const char* text) {
@@ -371,7 +367,7 @@ const targeting::Target* find_target(std::uint32_t identifier,
 
 bool valid_target(const AutoMace& mace, std::uintptr_t player, const sdk::actor::View& view,
                   const targeting::Target& target) {
-    if (target.identifier == identifier_of(player)) {
+    if (target.identifier == sdk::entity::identifier_or(sdk::Actor::from_address(player), {}).raw) {
         return false;
     }
     const float eye[3]{static_cast<float>(view.x), static_cast<float>(view.y + kEyeHeight), static_cast<float>(view.z)};
@@ -386,14 +382,14 @@ struct Motion {
     bool on_ground = false;
 };
 
-Motion target_motion(std::uintptr_t player, std::uint32_t identifier) {
+Motion target_motion(sdk::Actor player, std::uint32_t identifier) {
     Motion motion;
-    const std::uintptr_t actor = sdk::actor::actor_of(sdk::Actor::from_address(player), identifier).address();
+    const std::uintptr_t actor = sdk::actor::actor_of(player, identifier).address();
     float delta[3]{};
     if (actor != 0 &&
-        sdk::entity::read_floats(sdk::entity::find_component(actor, kStateVector, kStateVectorSize) + kDelta, delta,
+        sdk::entity::read_floats(sdk::entity::find_component(sdk::Actor::from_address(actor), kStateVector, kStateVectorSize) + kDelta, delta,
                                  3)) {
-        motion = {delta[0], delta[1], delta[2], sdk::entity::has_component(actor, kOnGround)};
+        motion = {delta[0], delta[1], delta[2], sdk::entity::has_component(sdk::Actor::from_address(actor), kOnGround)};
     }
     return motion;
 }
@@ -452,7 +448,7 @@ void glide_step(double* motion, float yaw, float pitch) {
     motion[2] *= 0.99;
 }
 
-std::vector<FallSample> simulate_trajectory(std::uintptr_t player, const sdk::actor::View& view,
+std::vector<FallSample> simulate_trajectory(sdk::Actor player, const sdk::actor::View& view,
                                             bool starts_fall_flying, int glide_ticks) {
     std::vector<FallSample> samples;
     double low[3]{view.low[0], view.low[1], view.low[2]};
@@ -493,7 +489,7 @@ std::vector<FallSample> simulate_trajectory(std::uintptr_t player, const sdk::ac
                      z <= static_cast<int>(std::floor(high[2] + motion[2] - 1.0e-4)) && !landed; ++z) {
                     for (int y = static_cast<int>(std::floor(low[1])); y >= static_cast<int>(std::floor(next_low));
                          --y) {
-                        if (sdk::world::solid_at(player, x, y, z) && y + 1 > next_low) {
+                        if (sdk::world::solid_at(sdk::LocalPlayer::from_address(player.address()), x, y, z) && y + 1 > next_low) {
                             next_low = y + 1.0;
                             landed = true;
                             break;
@@ -536,7 +532,7 @@ std::vector<FallSample> simulate_trajectory(std::uintptr_t player, const sdk::ac
 Prediction find_impact(std::uintptr_t player, const std::vector<FallSample>& samples, const targeting::Target& target,
                        double reach) {
     Prediction result;
-    const Motion motion = target_motion(player, target.identifier);
+    const Motion motion = target_motion(sdk::Actor::from_address(player), target.identifier);
     for (const FallSample& sample : samples) {
         const double horizontal_ticks = std::min(sample.tick, 5);
         const double offset[3]{motion.x * horizontal_ticks,
@@ -562,7 +558,7 @@ Prediction find_impact(std::uintptr_t player, const std::vector<FallSample>& sam
 
 bool within_horizontal_range(std::uintptr_t player, const std::vector<FallSample>& samples,
                              const targeting::Target& target, double range) {
-    const Motion motion = target_motion(player, target.identifier);
+    const Motion motion = target_motion(sdk::Actor::from_address(player), target.identifier);
     for (const FallSample& sample : samples) {
         const double ticks = std::min(sample.tick, 5);
         const double closest_x =
@@ -711,7 +707,7 @@ std::uint32_t crosshair_target(const AutoMace& mace, std::uintptr_t player, cons
     }
     std::array<targeting::Target, targeting::max_targets> targets{};
     const std::size_t count = targeting::living(player, targets);
-    const std::uint32_t self = identifier_of(player);
+    const std::uint32_t self = sdk::entity::identifier_or(sdk::Actor::from_address(player), {}).raw;
     const float eye[3]{static_cast<float>(origin[0]), static_cast<float>(origin[1]), static_cast<float>(origin[2])};
     std::uint32_t closest = 0;
     double closest_enter = limit;
@@ -739,7 +735,7 @@ std::uint32_t hit_target(const AutoMace& mace, std::uintptr_t player, const sdk:
     constexpr double kNoOffset[3]{};
     std::array<targeting::Target, targeting::max_targets> targets{};
     const std::size_t count = targeting::living(player, targets);
-    const std::uint32_t self = identifier_of(player);
+    const std::uint32_t self = sdk::entity::identifier_or(sdk::Actor::from_address(player), {}).raw;
     std::uint32_t closest = 0;
     double closest_distance = reach;
     for (std::size_t index = 0; index < count; ++index) {
@@ -758,15 +754,15 @@ std::uint32_t hit_target(const AutoMace& mace, std::uintptr_t player, const sdk:
 
 // ---- attacks ----
 
-void attack_target(std::uintptr_t player, std::uint32_t target) {
-    const std::uintptr_t actor = sdk::actor::actor_of(sdk::Actor::from_address(player), target).address();
+void attack_target(sdk::Actor player, std::uint32_t target) {
+    const std::uintptr_t actor = sdk::actor::actor_of(player, target).address();
     float position[3]{};
     if (actor == 0 ||
-        !sdk::entity::read_floats(sdk::entity::find_component(actor, kStateVector, kStateVectorSize), position, 3)) {
+        !sdk::entity::read_floats(sdk::entity::find_component(sdk::Actor::from_address(actor), kStateVector, kStateVectorSize), position, 3)) {
         return;
     }
     sdk::actor::swing(player);
-    sdk::actor::attack(player, actor, position);
+    sdk::actor::attack(player, sdk::Actor::from_address(actor), position);
     state.attacked_at = Clock::now();
 }
 
@@ -781,15 +777,15 @@ void clear_weapon_swap() {
     state.target = 0;
 }
 
-void abort_weapon_swap(std::uintptr_t player) {
-    if (player != 0 && state.original_slot != -1) {
+void abort_weapon_swap(sdk::Actor player) {
+    if (player && state.original_slot != -1) {
         sdk::actor::select_slot(player, state.original_slot);
     }
     state.original_slot = -1;
     clear_weapon_swap();
 }
 
-void begin_stun_slam(std::uintptr_t player, int mace_slot, std::uint32_t target) {
+void begin_stun_slam(sdk::Actor player, int mace_slot, std::uint32_t target) {
     state.original_slot = sdk::actor::selected_slot(player);
     state.mace_slot = mace_slot;
     state.original_attack_tick = state.tick;
@@ -800,8 +796,8 @@ void begin_stun_slam(std::uintptr_t player, int mace_slot, std::uint32_t target)
 }
 
 // the axe hit is out: the mace goes in hand and hits the same target right after
-void complete_stun_slam_followup(std::uintptr_t player) {
-    if (player != 0 && is_mace_slot(player, state.mace_slot)) {
+void complete_stun_slam_followup(sdk::Actor player) {
+    if (player && is_mace_slot(player.address(), state.mace_slot)) {
         sdk::actor::select_slot(player, state.mace_slot);
         state.mace_attack_pending = true;
     }
@@ -813,7 +809,8 @@ void complete_stun_slam_followup(std::uintptr_t player) {
 // a click about to hit `target`: swaps the mace (or the stun slam's axe) in. true when the click must not land as it
 // is; the swapped weapon then hits on the next tick, once the slot change is out
 bool handle_attack(const AutoMace& mace, std::uintptr_t player, std::uint32_t target_identifier) {
-    if (state.weapon_swap_active || !can_operate(mace, player) || gliding(player) || using_item(player) ||
+    const auto player_ref = sdk::Actor::from_address(player);
+    if (state.weapon_swap_active || !can_operate(mace, player) || gliding(player_ref) || using_item(player_ref) ||
         target_identifier == 0) {
         return false;
     }
@@ -829,14 +826,14 @@ bool handle_attack(const AutoMace& mace, std::uintptr_t player, std::uint32_t ta
         if (mace_slot < 0) {
             return false;
         }
-        if (holding_axe(player)) {
-            begin_stun_slam(player, mace_slot, target_identifier);
+        if (holding_axe(player_ref)) {
+            begin_stun_slam(player_ref, mace_slot, target_identifier);
             notify(mace, "Stun slam");
             return false;
         }
-        if (const int axe_slot = sdk::actor::other_axe_slot(player); axe_slot >= 0) {
-            state.original_slot = sdk::actor::selected_slot(player);
-            sdk::actor::select_slot(player, axe_slot);
+        if (const int axe_slot = sdk::actor::other_axe_slot(player_ref); axe_slot >= 0) {
+            state.original_slot = sdk::actor::selected_slot(player_ref);
+            sdk::actor::select_slot(player_ref, axe_slot);
             state.mace_slot = mace_slot;
             state.original_attack_tick = state.tick;
             state.target = target_identifier;
@@ -853,13 +850,13 @@ bool handle_attack(const AutoMace& mace, std::uintptr_t player, std::uint32_t ta
     if (mace_slot < 0) {
         return false;
     }
-    state.original_slot = sdk::actor::selected_slot(player);
+    state.original_slot = sdk::actor::selected_slot(player_ref);
     if (mace_slot == state.original_slot) {
         state.original_slot = -1;
         if (drain) notify(mace, "Shield drain");
         return false;
     }
-    sdk::actor::select_slot(player, mace_slot);
+    sdk::actor::select_slot(player_ref, mace_slot);
     state.weapon_swap_active = true;
     state.weapon_swap_ticks = 0;
     state.target = target_identifier;
@@ -869,7 +866,7 @@ bool handle_attack(const AutoMace& mace, std::uintptr_t player, std::uint32_t ta
 }
 
 bool auto_attack_ready(const AutoMace& mace, std::uintptr_t player, std::uint32_t target) {
-    if (falling_for_smash(player) &&
+    if (falling_for_smash(sdk::Actor::from_address(player)) &&
         (find_best_mace_slot(mace, player, target, true) >= 0 || held_mace_ready(mace, player, target))) {
         return true;
     }
@@ -879,8 +876,9 @@ bool auto_attack_ready(const AutoMace& mace, std::uintptr_t player, std::uint32_
 }
 
 void update_auto_attack(const AutoMace& mace, std::uintptr_t player, const sdk::actor::View& view) {
-    if (!mace.attack() || state.weapon_swap_active || state.release_pending || using_item(player) || gliding(player) ||
-        !falling(player) || Clock::now() - state.input_at < std::chrono::milliseconds(50) ||
+    const auto player_ref = sdk::Actor::from_address(player);
+    if (!mace.attack() || state.weapon_swap_active || state.release_pending || using_item(player_ref) || gliding(player_ref) ||
+        !falling(player_ref) || Clock::now() - state.input_at < std::chrono::milliseconds(50) ||
         !can_operate(mace, player)) {
         return;
     }
@@ -891,17 +889,17 @@ void update_auto_attack(const AutoMace& mace, std::uintptr_t player, const sdk::
     const bool held_ready = held_mace_ready(mace, player, target);
     const bool alternate_ready = find_best_mace_slot(mace, player, target, true) >= 0;
     const bool stun_slam_ready = mace.stun_slam() && find_best_mace_slot(mace, player, target, false) >= 0 &&
-        sdk::actor::other_axe_slot(player) >= 0;
+        sdk::actor::other_axe_slot(player_ref) >= 0;
     if (!held_ready && !alternate_ready && !stun_slam_ready) {
         return;
     }
     const bool swapped = handle_attack(mace, player, target);
     if (!swapped && (held_ready || alternate_ready || state.stun_slam_followup_pending)) {
-        attack_target(player, target);
+        attack_target(player_ref, target);
         state.release_pending = true;
         // the held axe just hit: the stun slam's mace follows now
         if (state.stun_slam_followup_pending && state.target == target) {
-            complete_stun_slam_followup(player);
+            complete_stun_slam_followup(player_ref);
         }
     }
 }
@@ -909,9 +907,10 @@ void update_auto_attack(const AutoMace& mace, std::uintptr_t player, const sdk::
 // ---- aim ----
 
 void update_aim(const AutoMace& mace, std::uintptr_t player, const sdk::actor::View& view) {
-    if (!mace.aim() || !can_operate(mace, player) || view.on_ground || gliding(player) ||
-        sdk::entity::has_component(player, kWasInWater) || in_liquid(player, view, "lava") ||
-        sdk::actor::has_flag(player, sdk::actor::flag::riding) || sdk::actor::is_flying() ||
+    const auto player_ref = sdk::Actor::from_address(player);
+    if (!mace.aim() || !can_operate(mace, player) || view.on_ground || gliding(player_ref) ||
+        sdk::entity::has_component(player_ref, kWasInWater) || in_liquid(player, view, "lava") ||
+        sdk::actor::has_flag(player_ref, sdk::actor::flag::riding) || sdk::actor::is_flying() ||
         !has_mace_in_hotbar(player)) {
         release_rotation();
         return;
@@ -940,8 +939,8 @@ void update_aim(const AutoMace& mace, std::uintptr_t player, const sdk::actor::V
     }
     const double reach = mace_reach();
     const double no_offset[3]{};
-    state.directly_reachable = falling_for_smash(player) && distance_to_box(eye, *target, no_offset) <= reach;
-    state.prediction = find_impact(player, simulate_trajectory(player, view, false, 0), *target, reach);
+    state.directly_reachable = falling_for_smash(player_ref) && distance_to_box(eye, *target, no_offset) <= reach;
+    state.prediction = find_impact(player, simulate_trajectory(player_ref, view, false, 0), *target, reach);
     if (!((state.prediction.valid && state.prediction.tick <= kMaxAimImpactTick) || state.directly_reachable)) {
         release_rotation();
         return;
@@ -1009,8 +1008,8 @@ void clear_armor_swap() {
     state.armor_original_slot = -1;
 }
 
-void restore_armor_slot(std::uintptr_t player) {
-    if (player != 0 && state.armor_target_slot >= 0 && state.armor_original_slot >= 0 &&
+void restore_armor_slot(sdk::Actor player) {
+    if (player && state.armor_target_slot >= 0 && state.armor_original_slot >= 0 &&
         sdk::actor::selected_slot(player) == state.armor_target_slot) {
         sdk::actor::select_slot(player, state.armor_original_slot);
     }
@@ -1034,7 +1033,7 @@ bool armor_swap_active(bool to_elytra) {
 
 bool is_elytra_slot(std::uintptr_t player, int slot) {
     sdk::actor::HeldItem item;
-    return slot >= 0 && hotbar(player, slot, item) && item.name == "elytra";
+    return slot >= 0 && hotbar(sdk::Actor::from_address(player), slot, item) && item.name == "elytra";
 }
 
 int find_best_chestplate_slot(std::uintptr_t player) {
@@ -1042,7 +1041,7 @@ int find_best_chestplate_slot(std::uintptr_t player) {
     double best_score = -1.0;
     for (int slot = 0; slot < kHotbarSlots; ++slot) {
         sdk::actor::HeldItem item;
-        if (!hotbar(player, slot, item) || item.name == "elytra" || sdk::actor::armor_piece(item.name) != 1 ||
+        if (!hotbar(sdk::Actor::from_address(player), slot, item) || item.name == "elytra" || sdk::actor::armor_piece(item.name) != 1 ||
             sdk::actor::armor_defense(item.name) <= 0.0) {
             continue;
         }
@@ -1074,8 +1073,9 @@ void use_selected_item() {
 
 // a target the fall reaches whether the glide ends now or a tick from now
 bool find_elytra_target(const AutoMace& mace, std::uintptr_t player, const sdk::actor::View& view, double reach) {
-    const auto immediate_exit = simulate_trajectory(player, view, true, 0);
-    const auto delayed_exit = simulate_trajectory(player, view, true, 1);
+    const auto player_ref = sdk::Actor::from_address(player);
+    const auto immediate_exit = simulate_trajectory(player_ref, view, true, 0);
+    const auto delayed_exit = simulate_trajectory(player_ref, view, true, 1);
     if (immediate_exit.empty() || delayed_exit.empty()) {
         return false;
     }
@@ -1099,21 +1099,22 @@ bool find_elytra_target(const AutoMace& mace, std::uintptr_t player, const sdk::
 }
 
 bool update_elytra_unequip_swap(const AutoMace& mace, std::uintptr_t player) {
-    if (sdk::actor::selected_slot(player) != state.armor_target_slot) {
+    const auto player_ref = sdk::Actor::from_address(player);
+    if (sdk::actor::selected_slot(player_ref) != state.armor_target_slot) {
         clear_armor_swap();
         state.elytra_flight =
             state.swapped_item_was_elytra ? ElytraFlight::waiting_for_glide_end : ElytraFlight::aborted_this_flight;
         state.elytra_flight_ticks = 0;
-        return gliding(player);
+        return gliding(player_ref);
     }
-    if (!gliding(player) && state.armor_swap_ticks < 2) {
-        restore_armor_slot(player);
+    if (!gliding(player_ref) && state.armor_swap_ticks < 2) {
+        restore_armor_slot(player_ref);
         reset_elytra_flight(false);
         return false;
     }
     const int ticks = state.armor_swap_ticks + 1;
     if (ticks == 2) {
-        if (using_item(player) || use_claimed()) {
+        if (using_item(player_ref) || use_claimed()) {
             return true;
         }
         use_selected_item();
@@ -1128,18 +1129,18 @@ bool update_elytra_unequip_swap(const AutoMace& mace, std::uintptr_t player) {
     if (state.armor_swap_ticks < 4) {
         return true;
     }
-    restore_armor_slot(player);
+    restore_armor_slot(player_ref);
     state.elytra_flight =
         state.swapped_item_was_elytra ? ElytraFlight::waiting_for_glide_end : ElytraFlight::aborted_this_flight;
     state.elytra_flight_ticks = 0;
-    if (!gliding(player)) {
+    if (!gliding(player_ref)) {
         reset_elytra_flight(false);
         return false;
     }
     return true;
 }
 
-void update_elytra_reequip_swap(std::uintptr_t player) {
+void update_elytra_reequip_swap(sdk::Actor player) {
     if (sdk::actor::selected_slot(player) != state.armor_target_slot) {
         clear_armor_swap();
         state.should_reequip_elytra = false;
@@ -1163,25 +1164,26 @@ void update_elytra_reequip_swap(std::uintptr_t player) {
 }
 
 void update_bounce_reequip(const AutoMace& mace, std::uintptr_t player) {
+    const auto player_ref = sdk::Actor::from_address(player);
     if (!state.should_reequip_elytra) {
         return;
     }
     if (!mace.re_equip_elytra()) {
-        restore_armor_slot(player);
+        restore_armor_slot(player_ref);
         state.should_reequip_elytra = false;
         state.saw_downward_motion = false;
         return;
     }
     if (armor_swap_active(true)) {
-        update_elytra_reequip_swap(player);
+        update_elytra_reequip_swap(player_ref);
         return;
     }
-    const double motion = vertical_motion(player);
+    const double motion = vertical_motion(player_ref);
     if (motion < -0.05) {
         state.saw_downward_motion = true;
     }
     if (!state.saw_downward_motion || motion <= 0.05 || state.weapon_swap_active || state.release_pending ||
-        using_item(player) || use_claimed()) {
+        using_item(player_ref) || use_claimed()) {
         return;
     }
     const int elytra_slot = find_elytra_slot(player);
@@ -1189,28 +1191,29 @@ void update_bounce_reequip(const AutoMace& mace, std::uintptr_t player) {
         state.should_reequip_elytra = false;
         return;
     }
-    state.armor_original_slot = sdk::actor::selected_slot(player);
+    state.armor_original_slot = sdk::actor::selected_slot(player_ref);
     state.armor_target_slot = elytra_slot;
     state.armor_swap_to_elytra = true;
     state.armor_swap_ticks = 0;
-    sdk::actor::select_slot(player, elytra_slot);
+    sdk::actor::select_slot(player_ref, elytra_slot);
 }
 
 // true while the elytra keeps the module from aiming or attacking
 bool update_elytra_state(const AutoMace& mace, std::uintptr_t player, const sdk::actor::View& view) {
+    const auto player_ref = sdk::Actor::from_address(player);
     if (!mace.auto_unequip_elytra()) {
-        restore_armor_slot(player);
+        restore_armor_slot(player_ref);
         reset_elytra_flight(true);
-        return gliding(player);
+        return gliding(player_ref);
     }
     if (armor_swap_active(false)) {
         return update_elytra_unequip_swap(mace, player);
     }
     if (armor_swap_active(true)) {
-        update_elytra_reequip_swap(player);
-        return gliding(player);
+        update_elytra_reequip_swap(player_ref);
+        return gliding(player_ref);
     }
-    if (!gliding(player)) {
+    if (!gliding(player_ref)) {
         update_bounce_reequip(mace, player);
         reset_elytra_flight(false);
         return false;
@@ -1222,8 +1225,8 @@ bool update_elytra_state(const AutoMace& mace, std::uintptr_t player, const sdk:
         return true;
     }
     if (state.elytra_flight == ElytraFlight::aborted_this_flight || state.weapon_swap_active || state.release_pending ||
-        using_item(player) || view.on_ground || sdk::entity::has_component(player, kWasInWater) ||
-        in_liquid(player, view, "lava") || sdk::actor::has_flag(player, sdk::actor::flag::riding) ||
+        using_item(player_ref) || view.on_ground || sdk::entity::has_component(player_ref, kWasInWater) ||
+        in_liquid(player, view, "lava") || sdk::actor::has_flag(player_ref, sdk::actor::flag::riding) ||
         sdk::actor::is_flying() || !can_operate(mace, player) || !has_mace_in_hotbar(player)) {
         return true;
     }
@@ -1231,11 +1234,11 @@ bool update_elytra_state(const AutoMace& mace, std::uintptr_t player, const sdk:
     if (chestplate_slot < 0 || use_claimed() || !find_elytra_target(mace, player, view, mace_reach())) {
         return true;
     }
-    state.armor_original_slot = sdk::actor::selected_slot(player);
+    state.armor_original_slot = sdk::actor::selected_slot(player_ref);
     state.armor_target_slot = chestplate_slot;
     state.armor_swap_to_elytra = false;
     state.armor_swap_ticks = 0;
-    sdk::actor::select_slot(player, chestplate_slot);
+    sdk::actor::select_slot(player_ref, chestplate_slot);
     state.swapped_item_was_elytra = false;
     return true;
 }
@@ -1243,6 +1246,7 @@ bool update_elytra_state(const AutoMace& mace, std::uintptr_t player, const sdk:
 // ---- tick ----
 
 void game_tick(const AutoMace& mace, std::uintptr_t player, const sdk::actor::View& view) {
+    const auto player_ref = sdk::Actor::from_address(player);
     ++state.tick;
     // the use click from an armour swap goes back up the tick after
     if (state.use_pressed) {
@@ -1262,13 +1266,13 @@ void game_tick(const AutoMace& mace, std::uintptr_t player, const sdk::actor::Vi
     }
 
     if (state.weapon_swap_active && state.axe_attack_pending) {
-        attack_target(player, state.target);
+        attack_target(player_ref, state.target);
         state.axe_attack_pending = false;
-        complete_stun_slam_followup(player);
+        complete_stun_slam_followup(player_ref);
         return;
     }
     if (state.weapon_swap_active && state.mace_attack_pending) {
-        attack_target(player, state.target);
+        attack_target(player_ref, state.target);
         state.mace_attack_pending = false;
         state.weapon_swap_ticks = 0;
         return;
@@ -1278,15 +1282,15 @@ void game_tick(const AutoMace& mace, std::uintptr_t player, const sdk::actor::Vi
             return;
         }
         if (hit_target(mace, player, view) != state.target) {
-            abort_weapon_swap(player);
+            abort_weapon_swap(player_ref);
             return;
         }
-        complete_stun_slam_followup(player);
+        complete_stun_slam_followup(player_ref);
         return;
     }
     if (state.weapon_swap_active && state.weapon_swap_ticks++ > 1) {
         if (state.original_slot != -1) {
-            sdk::actor::select_slot(player, state.original_slot);
+            sdk::actor::select_slot(player_ref, state.original_slot);
             state.original_slot = -1;
         }
         clear_weapon_swap();
@@ -1297,13 +1301,14 @@ void game_tick(const AutoMace& mace, std::uintptr_t player, const sdk::actor::Vi
 }
 
 void reset(std::uintptr_t player) {
-    restore_armor_slot(player);
+    const auto player_ref = sdk::Actor::from_address(player);
+    restore_armor_slot(player_ref);
     release_rotation();
     if (state.use_pressed) {
         press_use(false);
     }
     if (player != 0 && state.original_slot != -1) {
-        sdk::actor::select_slot(player, state.original_slot);
+        sdk::actor::select_slot(player_ref, state.original_slot);
     }
     state = State{};
 }
@@ -1345,14 +1350,14 @@ bool on_attack(std::uintptr_t, std::uintptr_t target) {
     }
     std::lock_guard lock(state_mutex);
     state.input_at = Clock::now();
-    const std::uint32_t identifier = identifier_of(target);
+    const std::uint32_t identifier = sdk::entity::identifier_or(sdk::Actor::from_address(target), {}).raw;
     // the stun slam's held axe hit goes through, and the mace follows on the next tick
     if (state.weapon_swap_active && state.stun_slam_followup_pending && identifier == state.target) {
-        if (!holding_axe(player)) {
-            abort_weapon_swap(player);
+        if (!holding_axe(sdk::Actor::from_address(player))) {
+            abort_weapon_swap(sdk::Actor::from_address(player));
             return true;
         }
-        complete_stun_slam_followup(player);
+        complete_stun_slam_followup(sdk::Actor::from_address(player));
         return true;
     }
     return !handle_attack(*mace, player, identifier);

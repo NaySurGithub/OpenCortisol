@@ -62,16 +62,16 @@ HitSelect* module() {
 int hurt_time(std::uintptr_t actor) {
     std::int32_t value = 0;
     return actor != 0 &&
-            sdk::entity::read_bytes(sdk::entity::find_component(actor, kHurtTime, sizeof(value)), &value, sizeof(value))
+            sdk::entity::read_bytes(sdk::entity::find_component(sdk::Actor::from_address(actor), kHurtTime, sizeof(value)), &value, sizeof(value))
         ? value
         : 0;
 }
 
-bool living(std::uintptr_t actor) {
-    return actor != 0 && sdk::entity::has_component(actor, kHurtTime);
+bool living(sdk::Actor actor) {
+    return actor && sdk::entity::has_component(actor, kHurtTime);
 }
 
-bool on_ground(std::uintptr_t player) {
+bool on_ground(sdk::Actor player) {
     return sdk::entity::has_component(player, kOnGround);
 }
 
@@ -105,7 +105,7 @@ bool ray_hits_box(const float* origin, const float* direction, const float* low,
 }
 
 // the living entity under the crosshair within reach, 0 for none
-std::uint32_t crosshair_target(std::uintptr_t player) {
+std::uint32_t crosshair_target(sdk::Actor player) {
     float eye[3]{};
     float rotation[2]{};
     if (!sdk::entity::read_floats(sdk::entity::find_component(player, kStateVector, kStateVectorSize), eye, 3) ||
@@ -117,11 +117,11 @@ std::uint32_t crosshair_target(std::uintptr_t player) {
     const float yaw = rotation[1] / kDegrees;
     const float look[3]{-std::sin(yaw) * std::cos(pitch), -std::sin(pitch), std::cos(yaw) * std::cos(pitch)};
     std::uint32_t self = 0;
-    if (!sdk::entity::read_bytes(player + kContextIdentifier, &self, sizeof(self))) {
+    if (!sdk::entity::read_bytes(player.address() + kContextIdentifier, &self, sizeof(self))) {
         return 0;
     }
     std::array<targeting::Target, targeting::max_targets> targets{};
-    const std::size_t count = targeting::living(player, targets);
+    const std::size_t count = targeting::living(player.address(), targets);
     const float limit = reach_distance();
     std::uint32_t closest = 0;
     float closest_distance = limit + 1.0F;
@@ -143,17 +143,18 @@ std::uint32_t crosshair_target(std::uintptr_t player) {
 
 // pause mode re-decides every tick whether clicks should go through
 void tick_pause(const HitSelect& select, std::uintptr_t player) {
+    const auto player_ref = sdk::Actor::from_address(player);
     if (state.cooldown > 0) {
         --state.cooldown;
         pause_active = false;
         return;
     }
-    const std::uint32_t target = crosshair_target(player);
+    const std::uint32_t target = crosshair_target(player_ref);
     if (target == 0) {
         pause_active = false;
         return;
     }
-    if (on_ground(player) && hurt_time(sdk::actor::actor_of(sdk::Actor::from_address(player), target).address()) > kRecoveringHurtTime) {
+    if (on_ground(player_ref) && hurt_time(sdk::actor::actor_of(player_ref, target).address()) > kRecoveringHurtTime) {
         if (!select.should_trigger()) {
             state.cooldown = kCooldownTicks;
         }
@@ -189,11 +190,11 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
 }
 
 // both of our motion's signs point the way the target lies
-bool moving_toward(std::uintptr_t player, std::uintptr_t target) {
+bool moving_toward(sdk::Actor player, std::uintptr_t target) {
     float self[9]{};
     float other[3]{};
     if (!sdk::entity::read_floats(sdk::entity::find_component(player, kStateVector, kStateVectorSize), self, 9) ||
-        !sdk::entity::read_floats(sdk::entity::find_component(target, kStateVector, kStateVectorSize), other, 3)) {
+        !sdk::entity::read_floats(sdk::entity::find_component(sdk::Actor::from_address(target), kStateVector, kStateVectorSize), other, 3)) {
         return false;
     }
     const float dx = other[0] - self[0];
@@ -203,13 +204,14 @@ bool moving_toward(std::uintptr_t player, std::uintptr_t target) {
 
 // active mode: lets a hit through only when the target's hurt time is about to run out
 bool allow_active(const HitSelect& select, std::uintptr_t player, std::uintptr_t target) {
+    const auto player_ref = sdk::Actor::from_address(player);
     if (!select.should_trigger()) {
         return true;
     }
     bool airborne_after_velocity = false;
     if (state.velocity_ticks > 0) {
         --state.velocity_ticks;
-        if (on_ground(player)) {
+        if (on_ground(player_ref)) {
             state.velocity_ticks = 0;
         }
         if (select.prefers_knockback_reduction()) {
@@ -217,15 +219,15 @@ bool allow_active(const HitSelect& select, std::uintptr_t player, std::uintptr_t
         }
         float motion[9]{};
         const bool rising =
-            sdk::entity::read_floats(sdk::entity::find_component(player, kStateVector, kStateVectorSize), motion, 9) &&
+            sdk::entity::read_floats(sdk::entity::find_component(player_ref, kStateVector, kStateVectorSize), motion, 9) &&
             motion[7] > 0.0F;
         if (rising) {
             airborne_after_velocity = true;
-        } else if (!on_ground(player)) {
+        } else if (!on_ground(player_ref)) {
             return true;
         }
     }
-    if (!living(target) || !moving_toward(player, target)) {
+    if (!living(sdk::Actor::from_address(target)) || !moving_toward(player_ref, target)) {
         return true;
     }
     // not hurt yet, or one tick from recovering: the hit lands
@@ -233,7 +235,7 @@ bool allow_active(const HitSelect& select, std::uintptr_t player, std::uintptr_t
         return true;
     }
     // the dropped hit still swings, so it looks like any other click
-    sdk::actor::swing(player);
+    sdk::actor::swing(player_ref);
     return false;
 }
 

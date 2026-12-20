@@ -50,7 +50,7 @@ bool names_item(std::string_view wanted, const std::string& item) {
     return id == target;
 }
 
-int find_hotbar_slot(std::uintptr_t player, std::string_view name) {
+int find_hotbar_slot(sdk::Actor player, std::string_view name) {
     for (int slot = 0; slot < kHotbarSlots; ++slot) {
         sdk::actor::HeldItem item;
         if (sdk::actor::hotbar_item(player, slot, item) && !item.name.empty() && names_item(name, item.name)) {
@@ -73,7 +73,7 @@ class Item;
 class Step {
 public:
     virtual ~Step() = default;
-    virtual void tick(std::uintptr_t player) = 0;
+    virtual void tick(sdk::Actor player) = 0;
     virtual void cancel() {
     }
     virtual void inherit(const Step&) {
@@ -95,8 +95,8 @@ public:
     explicit Command(std::string text) : text_(std::move(text)) {
     }
 
-    void tick(std::uintptr_t player) override {
-        sdk::network::send_chat(player, text_);
+    void tick(sdk::Actor) override {
+        sdk::network::send_chat(text_);
         finished_ = true;
     }
 
@@ -124,7 +124,7 @@ public:
         }
     }
 
-    void tick(std::uintptr_t player) override {
+    void tick(sdk::Actor player) override {
         if (original_slot_ == -1) {
             const int slot = find_hotbar_slot(player, macro_.name);
             if (slot == -1) {
@@ -191,7 +191,7 @@ private:
 std::unique_ptr<Step> active;
 Clock::time_point ticked_at{};
 
-std::unique_ptr<Step> create(std::uintptr_t player, const Macro& macro) {
+std::unique_ptr<Step> create(sdk::Actor player, const Macro& macro) {
     if (client::macros::kind_of(macro.name) == Kind::command) {
         return std::make_unique<Command>(macro.name);
     }
@@ -201,7 +201,7 @@ std::unique_ptr<Step> create(std::uintptr_t player, const Macro& macro) {
     return std::make_unique<Item>(macro);
 }
 
-void start(std::uintptr_t player, int bind) {
+void start(sdk::Actor player, int bind) {
     for (const Macro& macro : client::macros::list()) {
         if (macro.bind != bind) {
             continue;
@@ -220,7 +220,7 @@ void start(std::uintptr_t player, int bind) {
 }
 
 void on_turn(sdk::LocalPlayer local_player_ref, float*) {
-    const auto player = local_player_ref.address();
+    const auto player = sdk::as_actor(local_player_ref);
     if (const auto bind = client::macros::take_trigger()) {
         start(player, *bind);
     }

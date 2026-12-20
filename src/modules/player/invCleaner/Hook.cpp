@@ -1,3 +1,4 @@
+#include "engine/sdk/entity/Identifier.hpp"
 #include "engine/hook/Manager.hpp"
 #include "engine/hook/container/Screen.hpp"
 #include "engine/hook/localPlayer/Turn.hpp"
@@ -42,7 +43,6 @@ constexpr int kSlots = 36;
 constexpr int kArmorSlots = 4;
 constexpr auto kScreenGone = std::chrono::milliseconds(250);
 constexpr auto kOpenGrace = std::chrono::milliseconds(1500);
-using sdk::entity::component::kContextIdentifier;
 // bedrock enchantment ids
 constexpr int kProtection = 0;
 constexpr int kSharpness = 9;
@@ -183,14 +183,13 @@ bool negative_splash(const sdk::actor::HeldItem& held) {
         std::find(std::begin(kHarmful), std::end(kHarmful), held.aux) != std::end(kHarmful);
 }
 
-std::vector<Item> read_items(std::uintptr_t player) {
+std::vector<Item> read_items(sdk::Actor player) {
     std::vector<Item> items;
-    std::uint32_t self = 0;
-    sdk::entity::read_bytes(player + kContextIdentifier, &self, sizeof(self));
+    const auto self = sdk::entity::identifier_or(player, {}).raw;
     for (int piece = 0; piece < kArmorSlots; ++piece) {
         Item item{{true, piece}};
         if (sdk::actor::armor_item(player, piece, item.held) && item.held.count > 0 && !item.held.name.empty()) {
-            item.enchants = sdk::actor::stack_enchants(targeting::armor_stack(player, self, piece));
+            item.enchants = sdk::actor::stack_enchants(targeting::armor_stack(player.address(), self, piece));
             items.push_back(std::move(item));
         }
     }
@@ -244,7 +243,7 @@ std::optional<Ref> best_of(const std::vector<Item>& items, Match match, Score sc
 
 // the slots to throw out, in the java container's order (rows, then the hotbar); worn armour is never touched
 std::vector<int> plan(const InvCleaner& cleaner, std::uintptr_t player) {
-    const std::vector<Item> items = read_items(player);
+    const std::vector<Item> items = read_items(sdk::Actor::from_address(player));
     std::array<std::optional<Ref>, kArmorSlots> best_armor{};
     std::array<double, kArmorSlots> armor_best_score{};
     for (const Item& item : items) {
@@ -333,7 +332,7 @@ void on_screen(void* controller) {
     if (player == 0) {
         return;
     }
-    const bool creative = sdk::actor::is_creative(player);
+    const bool creative = sdk::actor::is_creative(sdk::Actor::from_address(player));
     if (!cleaner->on_key() && cleaner->inventory_only() && creative) {
         return;
     }
@@ -364,7 +363,7 @@ void on_screen(void* controller) {
 }
 
 bool open(std::uintptr_t player, bool hidden) {
-    if (!sdk::ui::open_inventory(player)) {
+    if (!sdk::ui::open_inventory(sdk::LocalPlayer::from_address(player))) {
         return false;
     }
     state.requested = true;

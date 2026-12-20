@@ -54,7 +54,7 @@ LongJump* module() {
 }
 
 // speed effects only count while they still have more than 5 ticks left
-double speed_scale(std::uintptr_t player) {
+double speed_scale(sdk::Actor player) {
     if (const auto speed = sdk::actor::effect(player, sdk::actor::Effect::speed); speed && speed->duration > 5) {
         return 1.0 + 0.15 * (speed->amplifier + 1);
     }
@@ -63,14 +63,14 @@ double speed_scale(std::uintptr_t player) {
 
 std::string block_name(std::uintptr_t player, double x, double y, double z) {
     return sdk::world::block_name(sdk::world::block_at(
-        player, static_cast<int>(std::floor(x)), static_cast<int>(std::floor(y)), static_cast<int>(std::floor(z))));
+        sdk::LocalPlayer::from_address(player), static_cast<int>(std::floor(x)), static_cast<int>(std::floor(y)), static_cast<int>(std::floor(z))));
 }
 
 bool named(const std::string& name, std::string_view wanted) {
     return name == wanted || name == "tile." + std::string(wanted) || name == "minecraft:" + std::string(wanted);
 }
 
-bool sneaking(std::uintptr_t player) {
+bool sneaking(sdk::Actor player) {
     std::uint32_t raw = 0;
     const std::uintptr_t input = sdk::actor::move_input_state(player);
     return input != 0 && sdk::entity::read_bytes(input, &raw, sizeof(raw)) && (raw & sdk::actor::move_sneak) != 0;
@@ -92,18 +92,19 @@ float movement_yaw(float yaw, float forward, float strafe) {
 }
 
 void tick(LongJump& jump, std::uintptr_t player, std::uintptr_t vector) {
+    const auto player_ref = sdk::Actor::from_address(player);
     float position[6]{};
     float rotation[2]{};
     float input[2]{};
     float box[6]{};
     if (!sdk::entity::read_floats(vector, position, 6) ||
-        !sdk::entity::read_floats(sdk::entity::find_component(player, kActorRotation, kActorRotationSize), rotation,
+        !sdk::entity::read_floats(sdk::entity::find_component(player_ref, kActorRotation, kActorRotationSize), rotation,
                                   2) ||
-        !sdk::actor::move_direction(player, input) ||
-        !sdk::entity::read_floats(sdk::entity::find_component(player, kShape, kShapeSize), box, 6)) {
+        !sdk::actor::move_direction(player_ref, input) ||
+        !sdk::entity::read_floats(sdk::entity::find_component(player_ref, kShape, kShapeSize), box, 6)) {
         return;
     }
-    const bool on_ground = sdk::entity::has_component(player, kOnGround);
+    const bool on_ground = sdk::entity::has_component(player_ref, kOnGround);
     // pre motion: how far the last tick went, and the auto toggle off on landing
     state.last_horizontal = std::hypot(position[0] - position[3], position[2] - position[5]);
     const float strafe = input[0];
@@ -119,20 +120,20 @@ void tick(LongJump& jump, std::uintptr_t player, std::uintptr_t vector) {
         }
     }
     // pre move
-    const bool liquid = sdk::actor::in_liquid(player);
+    const bool liquid = sdk::actor::in_liquid(player_ref);
     if ((forward == 0.0F && strafe == 0.0F) || liquid) {
-        state.move_speed = kBaseSpeed * speed_scale(player);
+        state.move_speed = kBaseSpeed * speed_scale(player_ref);
         state.overriding = false;
         return;
     }
-    const auto hunger = sdk::actor::attribute(player, sdk::actor::Attribute::hunger);
+    const auto hunger = sdk::actor::attribute(player_ref, sdk::actor::Attribute::hunger);
     const bool fed = !hunger || hunger->current >= 6.0F;
     const std::string below = block_name(player, position[0], box[1] - 0.1, position[2]);
     const bool icy = named(below, "ice") || named(below, "packed_ice");
     const std::string feet = block_name(player, position[0], box[1] + 0.1, position[2]);
     const double scale =
-        named(feet, "vine") ? 0.5 : (sneaking(player) ? 0.8 : (liquid ? 0.54 : (icy ? 2.4 : (fed ? 1.0 : 0.765))));
-    const double base = kBaseSpeed * speed_scale(player) * scale;
+        named(feet, "vine") ? 0.5 : (sneaking(player_ref) ? 0.8 : (liquid ? 0.54 : (icy ? 2.4 : (fed ? 1.0 : 0.765))));
+    const double base = kBaseSpeed * speed_scale(player_ref) * scale;
     state.move_speed = base;
     if (on_ground) {
         if (state.was_on_ground) {
@@ -142,7 +143,7 @@ void tick(LongJump& jump, std::uintptr_t player, std::uintptr_t vector) {
             state.move_speed = base;
         }
     } else if (state.was_on_ground) {
-        const double air_base = kAirBaseSpeed * speed_scale(player);
+        const double air_base = kAirBaseSpeed * speed_scale(player_ref);
         state.move_speed = state.last_horizontal - 0.666 * (state.last_horizontal - air_base);
         state.jump_started = true;
     } else {
@@ -167,7 +168,7 @@ void on_turn(sdk::LocalPlayer local_player_ref, float*) {
         state = {};
         state.was_enabled = true;
     }
-    const std::uintptr_t vector = sdk::entity::find_component(player, kStateVector, kStateVectorSize);
+    const std::uintptr_t vector = sdk::entity::find_component(sdk::as_actor(local_player_ref), kStateVector, kStateVectorSize);
     if (vector == 0) {
         return;
     }

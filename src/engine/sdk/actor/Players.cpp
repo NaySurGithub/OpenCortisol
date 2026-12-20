@@ -70,7 +70,7 @@ void record_seen_player(const Seen& player) {
     }
 }
 
-std::uintptr_t actor_at(float x, float z, float tolerance) {
+Actor actor_at(float x, float z, float tolerance) {
     std::lock_guard lock(players_mutex);
     for (const auto* list : {&building, &published}) {
         const std::size_t count = list == &building ? building_count : published_count;
@@ -81,7 +81,7 @@ std::uintptr_t actor_at(float x, float z, float tolerance) {
             }
         }
     }
-    return 0;
+    return {};
 }
 
 bool shift_at(float x, float z, float tolerance, float& shift_x, float& shift_z) {
