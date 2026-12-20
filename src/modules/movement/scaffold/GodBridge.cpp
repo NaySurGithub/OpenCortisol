@@ -205,7 +205,7 @@ bool next_block_solid(const sdk::actor::View& player) {
     default:
         return true;
     }
-    return !is_air(player.actor, std::floor(x), placement_y(player), std::floor(z));
+    return !is_air(player.actor.address(), std::floor(x), placement_y(player), std::floor(z));
 }
 
 bool at_edge(const sdk::actor::View& player, int direction) {
@@ -235,7 +235,7 @@ bool at_edge(const sdk::actor::View& player, int direction) {
         default:
             break;
         }
-        return is_air(player.actor, std::floor(x), placement_y(player), std::floor(z));
+        return is_air(player.actor.address(), std::floor(x), placement_y(player), std::floor(z));
     }
     return clear_below(player, 0.16F);
 }
@@ -283,7 +283,7 @@ Rotate diagonal_rotation(const sdk::actor::View& player, bool reversed) {
 
 float side_of_path(const Scaffold& scaffold, const sdk::actor::View& player, const Vec2& path, int direction) {
     const int relative = static_cast<int>(std::hypot(path[0] - player.x, path[1] - player.z) +
-                                          count_hotbar_blocks(scaffold, player.actor));
+                                          count_hotbar_blocks(scaffold, player.actor.address()));
     const Vec3 adjacent = offset_position({path[0], 0.0, path[1]}, relative, direction);
     return static_cast<float>((adjacent[0] - path[0]) * (player.z - path[1]) -
                               (adjacent[2] - path[1]) * (player.x - path[0]));
@@ -300,11 +300,11 @@ Rotate placement_rotation(const Scaffold& scaffold, const sdk::actor::View& play
 Vec3 anchor_target(const sdk::actor::View& player, int direction) {
     const double y = player.motion[1] > 0.0F ? placement_y(player) + 1.0 : placement_y(player);
     Vec3 anchor{std::floor(player.x), y, std::floor(player.z)};
-    if (is_air(player.actor, anchor[0], anchor[1], anchor[2])) {
+    if (is_air(player.actor.address(), anchor[0], anchor[1], anchor[2])) {
         anchor = offset_position(anchor, -1, direction);
-        if (is_air(player.actor, anchor[0], anchor[1], anchor[2])) {
+        if (is_air(player.actor.address(), anchor[0], anchor[1], anchor[2])) {
             anchor = offset_position(anchor, 1, rotate_direction(direction, 2));
-            if (is_air(player.actor, anchor[0], anchor[1], anchor[2])) {
+            if (is_air(player.actor.address(), anchor[0], anchor[1], anchor[2])) {
                 anchor = offset_position(anchor, -2, rotate_direction(direction, 2));
             }
         }
@@ -313,16 +313,16 @@ Vec3 anchor_target(const sdk::actor::View& player, int direction) {
 }
 
 bool ensure_block_selected(const Scaffold& scaffold, const sdk::actor::View& player) {
-    const int slot = find_block_slot(scaffold, player.actor);
+    const int slot = find_block_slot(scaffold, player.actor.address());
     if (slot == -1) {
         return false;
     }
-    if (!state.held_block.empty() && held_name(player.actor) != state.held_block) {
-        const int matching = find_matching_slot(player.actor, state.held_block);
+    if (!state.held_block.empty() && held_name(player.actor.address()) != state.held_block) {
+        const int matching = find_matching_slot(player.actor.address(), state.held_block);
         if (matching != -1) {
-            select_slot(player.actor, matching);
-        } else if (sdk::actor::selected_slot(player.actor) != slot) {
-            select_slot(player.actor, slot);
+            select_slot(player.actor.address(), matching);
+        } else if (sdk::actor::selected_slot(player.actor.address()) != slot) {
+            select_slot(player.actor.address(), slot);
         }
     }
     return true;
@@ -443,7 +443,7 @@ bool update_placement(const Scaffold& scaffold, const sdk::actor::View& player) 
     const double bx = std::floor(player.x);
     const double bz = std::floor(player.z);
     const double py = placement_y(player);
-    if (!valid_block(scaffold, player.actor, sdk::actor::selected_slot(player.actor))) {
+    if (!valid_block(scaffold, player.actor.address(), sdk::actor::selected_slot(player.actor.address()))) {
         state.place_pos.reset();
         state.blocks_placed = 0;
         return true;
@@ -458,7 +458,7 @@ bool update_placement(const Scaffold& scaffold, const sdk::actor::View& player) 
     const Vec3 one = offset_position(player_block, 1, state.direction);
     const Vec3 two = offset_position(player_block, 2, state.direction);
     const auto air = [&](const Vec3& at) {
-        return is_air(player.actor, at[0], at[1], at[2]);
+        return is_air(player.actor.address(), at[0], at[1], at[2]);
     };
     if (!state.place_pos && player.on_ground) {
         if (air(player_block)) {
@@ -474,7 +474,7 @@ bool update_placement(const Scaffold& scaffold, const sdk::actor::View& player) 
             state.reversed = should_reverse(player, state.direction);
             state.target_pos =
                 placement_point({(*state.place_pos)[0], (*state.place_pos)[2]}, state.direction, state.reversed);
-            state.held_block = held_name(player.actor);
+            state.held_block = held_name(player.actor.address());
             if (!physical(Key::jump)) {
                 start_task(*state.target_pos, true, false, kTaskTickLimit);
                 state.target_rotation = diagonal_rotation(player, state.reversed);
@@ -566,7 +566,7 @@ bool handle_direction_switch(const Scaffold& scaffold, const sdk::actor::View& p
     if (state.switching) {
         state.has_task = false;
         const Vec3 player_block{std::floor(player.x), placement_y(player), std::floor(player.z)};
-        if (!(is_air(player.actor, player_block[0], player_block[1], player_block[2]) || clear_below(player, 0.2F) ||
+        if (!(is_air(player.actor.address(), player_block[0], player_block[1], player_block[2]) || clear_below(player, 0.2F) ||
               past_corner(player, state.direction))) {
             state.pending_reversed = should_reverse(player, state.pending_direction);
             state.pending_pos =

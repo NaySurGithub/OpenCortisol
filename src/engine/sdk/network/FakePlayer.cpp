@@ -24,7 +24,7 @@ constexpr std::int32_t kSurvival = 0;
 
 std::atomic<std::int64_t> last_fake_id{kFirstFakeId};
 std::int64_t spawned_id = 0;
-std::uintptr_t spawned_owner = 0;
+LocalPlayer spawned_owner;
 
 bool dispatch(const ClientHandler& handler, SharedPacket& shared) {
     const auto packet = reinterpret_cast<std::uintptr_t>(shared.packet);
@@ -60,7 +60,7 @@ bool clear_fake(const ClientHandler& handler) {
         }
     }
     spawned_id = 0;
-    spawned_owner = 0;
+    spawned_owner = {};
     return true;
 }
 

@@ -135,7 +135,8 @@ bool game_tick(const WindCharge& charge, std::uintptr_t player, const sdk::actor
     return true;
 }
 
-void on_turn(std::uintptr_t player, float* delta) {
+void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
+    const auto player = local_player_ref.address();
     WindCharge* charge = module();
     std::lock_guard lock(state_mutex);
     if (charge == nullptr || player == 0) {
@@ -145,7 +146,7 @@ void on_turn(std::uintptr_t player, float* delta) {
         return;
     }
     sdk::actor::View view;
-    if (!sdk::actor::read_view(player, view)) {
+    if (!sdk::actor::read_view(sdk::as_actor(local_player_ref), view)) {
         return;
     }
     // only on the ground with a charge in the hotbar, otherwise it switches straight back off

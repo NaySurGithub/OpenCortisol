@@ -215,7 +215,7 @@ bool elapsed(Clock::time_point since, double milliseconds) {
 
 void steal(void* controller) {
     auto* chest_steal = client::feature::Manager::instance().find<ChestSteal>();
-    const std::uintptr_t player = sdk::actor::local_player();
+    const std::uintptr_t player = sdk::actor::local_player().address();
     if (chest_steal == nullptr || !chest_steal->is_enabled() || player == 0 ||
         !container::has_collection(controller, kContainerItems)) {
         return;

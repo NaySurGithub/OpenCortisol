@@ -258,7 +258,8 @@ void tick(const AutoTool& tool, std::uintptr_t actor) {
     }
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     auto* tool = client::feature::Manager::instance().find<AutoTool>();
     if (tool == nullptr || !tool->is_enabled()) {
         state = {};

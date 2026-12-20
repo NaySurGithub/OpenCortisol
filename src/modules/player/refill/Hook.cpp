@@ -185,7 +185,8 @@ void on_screen(void* controller) {
 }
 
 // refill is a one-shot: enabling it opens the inventory, fills the hotbar, then it switches itself off
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     Refill* refill = module();
     std::lock_guard lock(state_mutex);
     if (refill == nullptr || player == 0) {

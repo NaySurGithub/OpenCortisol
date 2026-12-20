@@ -289,7 +289,8 @@ Trajectories::Shown trace(const Trajectories& trajectories, std::uintptr_t playe
     return shown;
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     auto* trajectories = client::feature::Manager::instance().find<Trajectories>();
     if (trajectories == nullptr || !trajectories->is_enabled() || player == 0) {
         return;

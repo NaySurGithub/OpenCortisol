@@ -97,7 +97,8 @@ void stop() {
     state.active = false;
 }
 
-void on_turn(std::uintptr_t player, float* delta) {
+void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
+    const auto player = local_player_ref.address();
     CrystalAura* aura = module();
     if (aura == nullptr || player == 0) {
         stop();
@@ -107,7 +108,7 @@ void on_turn(std::uintptr_t player, float* delta) {
         return;
     }
     sdk::actor::View view;
-    if (!sdk::actor::read_view(player, view)) {
+    if (!sdk::actor::read_view(sdk::as_actor(local_player_ref), view)) {
         return;
     }
     state.active = true;
@@ -167,7 +168,7 @@ void on_turn(std::uintptr_t player, float* delta) {
 // the attack the game sends, ours or the player's: what the reference read off the UseEntity packet
 void on_attack(std::uintptr_t, std::uintptr_t target) {
     CrystalAura* aura = module();
-    const std::uintptr_t player = sdk::actor::local_player();
+    const std::uintptr_t player = sdk::actor::local_player().address();
     if (aura == nullptr || target == 0 || player == 0) {
         return;
     }

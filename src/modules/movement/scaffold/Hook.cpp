@@ -92,13 +92,13 @@ bool tower_tick(const Scaffold& scaffold, const sdk::actor::View& player) {
         stop_tower();
         return false;
     }
-    if (!valid_block(scaffold, player.actor, sdk::actor::selected_slot(player.actor))) {
-        const int slot = scaffold.auto_switch() ? find_block_slot(scaffold, player.actor) : -1;
+    if (!valid_block(scaffold, player.actor.address(), sdk::actor::selected_slot(player.actor.address()))) {
+        const int slot = scaffold.auto_switch() ? find_block_slot(scaffold, player.actor.address()) : -1;
         if (slot == -1) {
             stop_tower();
             return false;
         }
-        select_slot(player.actor, slot);
+        select_slot(player.actor.address(), slot);
     }
     if (!towering) {
         blatant_reset();  // drops blatant's silent head so the real look down is what's seen
@@ -111,8 +111,8 @@ bool tower_tick(const Scaffold& scaffold, const sdk::actor::View& player) {
     const int x = static_cast<int>(std::floor(player.x));
     const int z = static_cast<int>(std::floor(player.z));
     const int target = static_cast<int>(std::floor(player.y)) - 1;
-    if (is_air(player.actor, x, target, z) && !is_air(player.actor, x, target - 1, z)) {
-        (void)build_block(player.actor, x, target - 1, z, 1);
+    if (is_air(player.actor.address(), x, target, z) && !is_air(player.actor.address(), x, target - 1, z)) {
+        (void)build_block(player.actor.address(), x, target - 1, z, 1);
     }
     return true;
 }
@@ -135,7 +135,7 @@ bool usable(const Scaffold& scaffold, const sdk::actor::View& player) {
     if (scaffold.pitch_check() && player.pitch < scaffold.pitch()) {
         return false;
     }
-    return can_activate(scaffold, player.actor);
+    return can_activate(scaffold, player.actor.address());
 }
 
 void run_legit(const Scaffold& scaffold, const sdk::actor::View& player) {
@@ -208,11 +208,12 @@ void start(const Scaffold& scaffold) {
     }
 }
 
-void on_turn(std::uintptr_t actor, float* delta_in) {
+void on_turn(sdk::LocalPlayer local_player_ref, float* delta_in) {
+    const auto actor = local_player_ref.address();
     auto* scaffold = client::feature::Manager::instance().find<Scaffold>();
     auto* delta = delta_in;
     sdk::actor::View player;
-    if (scaffold == nullptr || !scaffold->is_enabled() || !sdk::actor::read_view(actor, player)) {
+    if (scaffold == nullptr || !scaffold->is_enabled() || !sdk::actor::read_view(sdk::as_actor(local_player_ref), player)) {
         if (running) {
             stop();
         }
@@ -232,12 +233,12 @@ void on_turn(std::uintptr_t actor, float* delta_in) {
         release_rotation();
         cancel_task();
         restore_physical_input();
-        apply_input(sdk::actor::move_input_state(player.actor));
+        apply_input(sdk::actor::move_input_state(player.actor.address()));
         return;
     }
     if (tick_timer.passed(kTickMs)) {
         tick_timer.reset();
-        block_count = count_blocks(*scaffold, player.actor);
+        block_count = count_blocks(*scaffold, player.actor.address());
         tick_task(player);
         const bool tower = tower_tick(*scaffold, player);
         if (!tower) {
@@ -262,12 +263,12 @@ void on_turn(std::uintptr_t actor, float* delta_in) {
     } else if (scaffold->kind() == Scaffold::Kind::blatant) {
         blatant_frame(player);
     } else if (scaffold->kind() == Scaffold::Kind::legit && platform::input::held(platform::input::Action::use) &&
-               valid_block(*scaffold, player.actor, sdk::actor::selected_slot(player.actor)) &&
+               valid_block(*scaffold, player.actor.address(), sdk::actor::selected_slot(player.actor.address())) &&
                placement_ready(player, cardinal_direction(player.yaw))) {
         use_item();
     }
     apply_rotation(player, delta);
-    apply_input(sdk::actor::move_input_state(player.actor));
+    apply_input(sdk::actor::move_input_state(player.actor.address()));
 }
 
 Detour render_hook;

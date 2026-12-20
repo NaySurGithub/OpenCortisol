@@ -69,11 +69,11 @@ void on_correction(Registers& registers) {
 
 sdk::world::RemoteSessionCheck remote_session;
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer player, float*) {
     auto* disabler = client::feature::Manager::instance().find<Disabler>();
     const bool playing = disabler != nullptr && disabler->is_enabled() &&
         !rendering::is_menu_visible() && rendering::is_game_cursor_locked();
-    if (remote_session.confirmed(playing ? player : 0)) {
+    if (remote_session.confirmed(playing ? player : sdk::LocalPlayer{})) {
         disabler->set_enabled(false);
         rendering::ui::notification::push(rendering::ui::notification::Kind::warning, "Disabler",
                                           "Singleplayer mode only works in a singleplayer world", 3.0F);

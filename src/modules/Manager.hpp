@@ -2,6 +2,7 @@
 
 #include "modules/Base.hpp"
 
+#include <atomic>
 #include <memory>
 #include <span>
 #include <type_traits>
@@ -32,15 +33,19 @@ public:
     template <typename T>
     [[nodiscard]] T* find() const {
         static_assert(std::is_base_of_v<Base, T>);
-        static T* cached = nullptr;
-        if (cached == nullptr) {
+        if (!initialized_.load(std::memory_order_acquire)) {
+            return nullptr;
+        }
+        // The registry is immutable after init. Function-local initialization
+        // synchronizes the first lookup across the game and render threads.
+        static T* const cached = [this]() -> T* {
             for (const auto& feature : features_) {
                 if (feature->type_tag() == feature_type_tag<T>()) {
-                    cached = static_cast<T*>(feature.get());
-                    break;
+                    return static_cast<T*>(feature.get());
                 }
             }
-        }
+            return nullptr;
+        }();
         return cached;
     }
 
@@ -55,7 +60,7 @@ private:
     Manager() = default;
 
     std::vector<std::unique_ptr<Base>> features_;
-    bool initialized_ = false;
+    std::atomic_bool initialized_ = false;
 };
 
 template <typename T>

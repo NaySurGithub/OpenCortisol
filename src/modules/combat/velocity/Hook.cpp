@@ -103,7 +103,7 @@ bool skip(std::uintptr_t player, const Velocity& velocity) {
 }
 
 void adjust(std::uintptr_t packet) {
-    const std::uintptr_t player = sdk::actor::local_player();
+    const std::uintptr_t player = sdk::actor::local_player().address();
     std::uint64_t target = 0;
     std::uint64_t self = 0;
     if (player == 0 || !read(packet + kMotionRuntimeId, target) ||
@@ -154,7 +154,7 @@ void handle(void* dispatcher, void* source, void* callback, SharedPacket* shared
 
 void tick() {
     auto* velocity = client::feature::Manager::instance().find<Velocity>();
-    const std::uintptr_t player = sdk::actor::local_player();
+    const std::uintptr_t player = sdk::actor::local_player().address();
     std::lock_guard lock(pending_mutex);
     if (!pending) {
         return;

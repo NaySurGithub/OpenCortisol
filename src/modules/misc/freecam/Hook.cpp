@@ -156,7 +156,8 @@ void on_transform(Camera& camera) {
 }
 
 // the player keeps still: no walking, jumping or sneaking, and the mouse turns the free camera instead of the head
-void on_turn(std::uintptr_t player, float* delta) {
+void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
+    const auto player = local_player_ref.address();
     if (!flying.load() || module() == nullptr) {
         return;
     }

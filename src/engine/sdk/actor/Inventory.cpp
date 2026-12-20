@@ -362,8 +362,8 @@ bool item_matches(const HeldItem& held, int slot, std::string_view list) {
 
 void drop_selected() {
     auto* drop = memory::resolve<void CORTISOL_GAME_CALL(std::uintptr_t)>(offsets::ClientInstance::DropSelectedItem);
-    if (const std::uintptr_t client = local_client(); drop != nullptr && client != 0) {
-        drop(client);
+    if (const auto client = local_client(); drop != nullptr && client) {
+        drop(client.address());
     }
 }
 
@@ -380,15 +380,15 @@ void select_slot(std::uintptr_t actor, int slot) {
     }
     // the hotbar sync is a ClientInstance virtual, like the vanilla scroll handler calls it; on the player's table that
     // slot is something else. a 0 slot means selectSlot already syncs on this target
-    const std::uintptr_t client = local_client();
-    if (kSyncSelectedSlot != 0 && client != 0 &&
-        (!entity::read_bytes(client, &table, sizeof(table)) || table == 0 ||
+    const auto client = local_client();
+    if (kSyncSelectedSlot != 0 && client &&
+        (!entity::read_bytes(client.address(), &table, sizeof(table)) || table == 0 ||
          !entity::read_bytes(table + kSyncSelectedSlot, &sync, sizeof(sync)) || !memory::in_image(sync))) {
         return;
     }
     reinterpret_cast<SelectSlot>(function)(inventory, slot, 0);
     if (sync != 0) {
-        reinterpret_cast<Sync>(sync)(client, 0);
+        reinterpret_cast<Sync>(sync)(client.address(), 0);
     }
 }
 

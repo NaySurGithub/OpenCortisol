@@ -26,15 +26,14 @@ void load() {
     values.gradient = platform::config::get_bool("gui.gradient", fallback.gradient);
     values.accent = from_array(platform::config::get_color("gui.accent", to_array(fallback.accent)));
     values.gradient_end = from_array(platform::config::get_color("gui.gradient_end", to_array(fallback.gradient_end)));
-    const double language = platform::config::get_number("gui.language", 0.0);
-    values.language =
-        std::clamp(static_cast<int>(std::lround(language)), 0, static_cast<int>(language_codes.size()) - 1);
-    const auto bind = static_cast<ImGuiKey>(std::lround(platform::config::get_number("gui.bind", fallback.bind)));
+    const int language = platform::config::get_integer("gui.language", 0);
+    values.language = std::clamp(language, 0, static_cast<int>(language_codes.size()) - 1);
+    const int bind = platform::config::get_integer("gui.bind", fallback.bind);
     values.notifications = platform::config::get_bool("gui.notifications", fallback.notifications);
     values.toggle_alerts = platform::config::get_bool("gui.toggle_alerts", fallback.toggle_alerts);
     values.show_tooltips = platform::config::get_bool("gui.show_tooltips", fallback.show_tooltips);
     values.show_legit_mode = platform::config::get_bool("gui.show_legit_mode", fallback.show_legit_mode);
-    values.bind = bind >= ImGuiKey_NamedKey_BEGIN && bind < ImGuiKey_NamedKey_END ? bind : fallback.bind;
+    values.bind = bind >= ImGuiKey_NamedKey_BEGIN && bind < ImGuiKey_NamedKey_END ? static_cast<ImGuiKey>(bind) : fallback.bind;
 }
 
 const Values& get() {

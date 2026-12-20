@@ -139,8 +139,8 @@ void on_request_sent(Registers& registers) {
 
 void request_inventory(std::uintptr_t client, bool inventory_key) {
     const auto caller = reinterpret_cast<std::uintptr_t>(__builtin_return_address(0));
-    const auto player = sdk::actor::local_player();
-    if (!module->active() || player == 0 || !memory::in_image(caller) || sdk::actor::local_client() != client) {
+    const auto player = sdk::actor::local_player().address();
+    if (!module->active() || player == 0 || !memory::in_image(caller) || sdk::actor::local_client().address() != client) {
         request_hook.call<void>(client, inventory_key);
         return;
     }
@@ -172,7 +172,7 @@ void request_inventory(std::uintptr_t client, bool inventory_key) {
 
     current_request = &request;
     request_hook.call<void>(client, inventory_key);
-    if (request.sent && !request.opened_by_game && sdk::actor::local_player() == player) {
+    if (request.sent && !request.opened_by_game && sdk::actor::local_player().address() == player) {
         // The native send and its cooldown update must finish before the UI can start closing.
         opening_early = true;
         open_hook.call<void>(player);
@@ -190,7 +190,7 @@ void on_reply_scene_check(Registers& registers) {
     auto& context = *static_cast<safetyhook::Context*>(registers.native());
     const auto player = context.r15;
     Container container{};
-    if (player == 0 || player != sdk::actor::local_player() ||
+    if (player == 0 || player != sdk::actor::local_player().address() ||
         !read_personal_container(context.rsi + kPacketContainer, container)) {
         return;
     }
@@ -214,7 +214,7 @@ std::uint8_t apply_reply(std::uintptr_t task, void* region) {
     Container container{};
     if (!read_personal_container(task + kDeferredContainer, container) ||
         !memory::read(task + kDeferredPlayer, &player, sizeof(player)) ||
-        player != sdk::actor::local_player()) {
+        player != sdk::actor::local_player().address()) {
         return reply_hook.call<std::uint8_t>(task, region);
     }
 
@@ -289,7 +289,7 @@ bool on_packet(int id, std::uintptr_t packet) {
 }
 
 bool allow_container_actions(void* controller) {
-    const auto player = sdk::actor::local_player();
+    const auto player = sdk::actor::local_player().address();
     if (!waiting_for_scene(player) || !container::is_inventory(controller)) {
         return true;
     }
@@ -363,7 +363,7 @@ namespace cortisol::instant_inventory {
 
 bool waiting_for_server() {
 #if defined(CORTISOL_NATIVE_INSTANT_INVENTORY)
-    return engine::hook::impl::instant_inventory_hook::waiting_for_scene(engine::sdk::actor::local_player());
+    return engine::hook::impl::instant_inventory_hook::waiting_for_scene(engine::sdk::actor::local_player().address());
 #else
     return false;
 #endif

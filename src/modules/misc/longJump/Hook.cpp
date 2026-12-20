@@ -156,7 +156,8 @@ void tick(LongJump& jump, std::uintptr_t player, std::uintptr_t vector) {
     state.overriding = true;
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     LongJump* jump = module();
     if (jump == nullptr || player == 0) {
         state = {};

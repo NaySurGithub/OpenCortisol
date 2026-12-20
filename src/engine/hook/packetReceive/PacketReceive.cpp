@@ -83,7 +83,7 @@ void listen_receive(ReceiveListener listener) {
 }
 
 bool targets_local(std::uintptr_t packet) {
-    const std::uintptr_t player = sdk::actor::local_player();
+    const std::uintptr_t player = sdk::actor::local_player().address();
     std::uint64_t target = 0;
     std::uint64_t self = 0;
     return player != 0 && sdk::entity::read_bytes(packet + runtime_id, &target, sizeof(target)) &&

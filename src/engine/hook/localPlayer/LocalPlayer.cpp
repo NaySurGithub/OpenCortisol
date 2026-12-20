@@ -26,7 +26,7 @@ std::array<std::atomic<TurnListener>, kMaxListeners> listeners{};
 std::atomic<std::thread::id> game_thread{};
 
 void on_turn(Registers& registers) {
-    const std::uintptr_t player = registers.arg(0);
+    const auto player = sdk::LocalPlayer::from_address(registers.arg(0));
     auto* delta = reinterpret_cast<float*>(registers.arg(1));
     const bool menu_open = rendering::is_menu_visible();
     if (menu_open && delta != nullptr) {

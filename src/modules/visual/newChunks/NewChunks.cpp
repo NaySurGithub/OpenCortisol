@@ -135,9 +135,9 @@ void NewChunks::render() {
     if (!is_enabled() || !rendering::world::ready() ||
         (!rendering::is_game_cursor_locked() && !rendering::is_menu_visible()))
         return;
-    const std::uintptr_t player = engine::sdk::actor::local_player();
+    const auto player = engine::sdk::actor::local_player();
     engine::sdk::actor::View view;
-    if (player == 0 || !engine::sdk::actor::read_view(player, view))
+    if (!engine::sdk::actor::read_view(engine::sdk::as_actor(player), view))
         return;
     constexpr float kWall = 3.0F;
     constexpr float kLift = 0.03F;

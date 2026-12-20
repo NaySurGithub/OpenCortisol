@@ -210,7 +210,7 @@ Body body_of(const View& player) {
     body.yaw = player.yaw;
     body.pitch = player.pitch;
     body.on_ground = player.on_ground;
-    body.sprinting = sdk::actor::has_flag(player.actor, sdk::actor::flag::sprinting);
+    body.sprinting = sdk::actor::has_flag(player.actor.address(), sdk::actor::flag::sprinting);
     const double width = player.high[0] - player.low[0];
     const double height = player.high[1] - player.low[1];
     if (width > 0.1 && width < 2.0) {
@@ -385,7 +385,7 @@ void tick_slot_and_reset(const Clutch& clutch, const View& player) {
         }
     }
     if (clutch.return_to_last_slot() && state.previous_slot != -1 && state.return_delay_ticks-- <= 0) {
-        logic::scaffold::select_slot(player.actor, state.previous_slot);
+        logic::scaffold::select_slot(player.actor.address(), state.previous_slot);
         state.previous_slot = -1;
     }
     if (state.reset_angle_delay_ticks >= 0) {
@@ -425,7 +425,7 @@ bool looking_at_target(World& world, const Clutch& clutch, const View& player) {
         hit = trace(world, world.eye(), state.planner.aim->yaw, state.planner.aim->pitch, kReach);
     } else {
         logic::scaffold::Hit game;
-        if (!logic::scaffold::game_hit(player.actor, game) || !game.block) {
+        if (!logic::scaffold::game_hit(player.actor.address(), game) || !game.block) {
             return false;
         }
         hit = {true, {game.x, game.y, game.z}, game.face, {game.point[0], game.point[1], game.point[2]}};
@@ -488,7 +488,7 @@ void tick_ladder_catch(const Clutch& clutch, const View& player, World& world) {
     }
     const std::string& feet = world.name({floor_of(player.x), floor_of(player.y), floor_of(player.z)});
     const bool on_ladder = feet.find("ladder") != std::string::npos;
-    const float fall_distance = sdk::actor::fall_distance(player.actor);
+    const float fall_distance = sdk::actor::fall_distance(player.actor.address());
     if (on_ladder && (fall_distance <= 0.5F || fall_distance + 0.05F < state.ladder_fall_before)) {
         reset_state(&clutch);
         return;
@@ -543,7 +543,7 @@ void start_clutch(Clutch& clutch, const View& player, World& world, const Settin
             state.last_ladder_failure.clear();
             state.ladder_plan = std::move(plan);
             state.ladder_assist = false;
-            state.ladder_fall_before = sdk::actor::fall_distance(player.actor);
+            state.ladder_fall_before = sdk::actor::fall_distance(player.actor.address());
             path = state.ladder_plan->path;
         } else {
             ladder_failed = true;
@@ -632,13 +632,13 @@ void pre_tick(Clutch& clutch, const View& player, World& world) {
     planner.graph.forward = logic::scaffold::physical(Key::forward);
     const std::string& feet = world.name({floor_of(player.x), floor_of(player.y), floor_of(player.z)});
     Status status;
-    if (const auto health = sdk::actor::attribute(player.actor, sdk::actor::Attribute::health)) {
+    if (const auto health = sdk::actor::attribute(player.actor.address(), sdk::actor::Attribute::health)) {
         status.health = health->current;
     }
-    status.in_liquid = sdk::actor::in_liquid(player.actor);
+    status.in_liquid = sdk::actor::in_liquid(player.actor.address());
     status.on_ladder = feet.find("ladder") != std::string::npos || feet.find("vine") != std::string::npos;
-    const bool have_blocks = have_block(clutch, player.actor);
-    const bool have_ladder = clutch.auto_ladder() && ladder_slot(player.actor) != -1;
+    const bool have_blocks = have_block(clutch, player.actor.address());
+    const bool have_ladder = clutch.auto_ladder() && ladder_slot(player.actor.address()) != -1;
     if (sdk::actor::is_flying() || status.in_liquid || (!have_blocks && !have_ladder) ||
         (!settings.on_void && !settings.on_lethal_fall && !settings.on_more_than)) {
         reset_state(&clutch);
@@ -713,11 +713,11 @@ void pre_tick(Clutch& clutch, const View& player, World& world) {
         reset_state(&clutch);
         return;
     }
-    if (state.place_target && select_block_slot(clutch, player.actor)) {
+    if (state.place_target && select_block_slot(clutch, player.actor.address())) {
         const float current_yaw = planner.aim ? planner.aim->yaw : player.yaw;
         if (looking_at_target(world, clutch, player)) {
             const Target& target = *state.place_target;
-            if (logic::scaffold::build_block(player.actor, target.support.x, target.support.y, target.support.z,
+            if (logic::scaffold::build_block(player.actor.address(), target.support.x, target.support.y, target.support.z,
                                              target.facing == block_in::kNoFacing ? block_in::kUp : target.facing)) {
                 state.placed.push_back({target.placed(), Clock::now()});
                 if (state.path->placement) {
@@ -729,7 +729,7 @@ void pre_tick(Clutch& clutch, const View& player, World& world) {
     if (state.ladder_plan && !state.ladder_assist && state.path && state.path->placement &&
         state.path->placement->pending.empty() && !state.path->failed()) {
         state.ladder_assist = true;
-        state.ladder_fall_before = sdk::actor::fall_distance(player.actor);
+        state.ladder_fall_before = sdk::actor::fall_distance(player.actor.address());
     }
 }
 
@@ -783,13 +783,13 @@ void apply_inputs(const Clutch& clutch, const View& player) {
 }
 
 void tick(Clutch& clutch, const View& player) {
-    World world(player.actor, {player.x, player.y, player.z},
+    World world(player.actor.address(), {player.x, player.y, player.z},
                 {{player.low[0], player.low[1], player.low[2]}, {player.high[0], player.high[1], player.high[2]}},
-                sdk::actor::kEyeHeight, other_entities(player.actor));
+                sdk::actor::kEyeHeight, other_entities(player.actor.address()));
     pre_tick(clutch, player, world);
     post_tick(clutch, player, world);
     apply_inputs(clutch, player);
-    clutch.set_block_count(state.path ? state.path->pending_count() : count_blocks(clutch, player.actor),
+    clutch.set_block_count(state.path ? state.path->pending_count() : count_blocks(clutch, player.actor.address()),
                            state.path.has_value());
 }
 
@@ -804,7 +804,8 @@ void finish(std::uintptr_t actor) {
     state = State{};
 }
 
-void on_turn(std::uintptr_t actor, float* delta) {
+void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
+    const auto actor = local_player_ref.address();
     Clutch* clutch = module();
     if (clutch == nullptr || actor == 0) {
         if (state.active) {
@@ -813,7 +814,7 @@ void on_turn(std::uintptr_t actor, float* delta) {
         return;
     }
     View player;
-    if (!sdk::actor::read_view(actor, player)) {
+    if (!sdk::actor::read_view(sdk::as_actor(local_player_ref), player)) {
         return;
     }
     if (!state.active) {

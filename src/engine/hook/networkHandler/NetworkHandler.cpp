@@ -21,7 +21,7 @@ struct Capture {
 
     static void handle(void* dispatcher, void* source, void* callback, SharedPacket* shared) {
         // the command list arrives before the player exists; a handler noted then would never match a player
-        if (sdk::actor::local_player() != 0) {
+        if (sdk::actor::local_player()) {
             sdk::network::note_client_handler(reinterpret_cast<std::uintptr_t>(callback),
                                               reinterpret_cast<std::uintptr_t>(source));
         }

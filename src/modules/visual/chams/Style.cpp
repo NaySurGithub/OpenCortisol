@@ -61,7 +61,7 @@ bool shader_target(std::uintptr_t actor, bool player, bool local, bool viewmodel
         targeting::Target target;
         target.identifier = identifier;
         target.player = true;
-        return !targeting::is_teammate(sdk::actor::local_player(), target) &&
+        return !targeting::is_teammate(sdk::actor::local_player().address(), target) &&
             (!esp_module->hide_bots() || esp_module->shows(identifier));
     }
     if (shader.animals && targeting::is_animal(actor, identifier))
@@ -109,7 +109,7 @@ Draw draw(std::uintptr_t actor, bool item) {
         return result;
     result.style = chams_module->style();
     const bool player = sdk::entity::has_component(actor, kPlayer);
-    const bool local = actor == sdk::actor::local_player();
+    const bool local = actor == sdk::actor::local_player().address();
     const bool preview = screen_view::rendering();
     const bool viewmodel = local && !preview && first_person::game_first_person();
     bool chams = result.style.enabled && result.style.color[3] > 0 &&

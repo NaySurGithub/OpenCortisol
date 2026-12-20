@@ -80,7 +80,7 @@ bool inside_part(const float (*corners)[3], const float* eye, Part& out) {
 Clock::time_point last_turn{};
 
 bool camera_inside(std::uintptr_t player) {
-    const auto eye = rendering::world::latest_camera_eye(player);
+    const auto eye = rendering::world::latest_camera_eye(sdk::LocalPlayer::from_address(player));
     if (!eye)
         return false;
     std::uint32_t self = 0;
@@ -114,7 +114,8 @@ bool camera_inside(std::uintptr_t player) {
     return false;
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     const auto now = Clock::now();
     const float elapsed = last_turn == Clock::time_point{}
         ? 0.0F

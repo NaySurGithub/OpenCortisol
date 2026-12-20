@@ -120,7 +120,7 @@ void on_tick(std::uintptr_t) {
         return;
     }
     const InvWalk* walk = module();
-    const std::uintptr_t player = sdk::actor::local_player();
+    const std::uintptr_t player = sdk::actor::local_player().address();
     if (player == 0) {
         return;
     }
@@ -137,7 +137,7 @@ void on_tick(std::uintptr_t) {
 }
 
 // arrow keys turn the head while a screen holds the mouse: 3 degrees of pitch and 5 of yaw a tick
-void on_turn(std::uintptr_t, float* delta) {
+void on_turn(sdk::LocalPlayer, float* delta) {
     const InvWalk* walk = module();
     if (walk == nullptr || !walk->rotate() || delta == nullptr || !handles_screen(*walk)) {
         return;
@@ -178,7 +178,7 @@ void on_compute(Registers& registers) {
 bool on_not_showing_menus(void* level) {
     const bool showing_none = menu_hook.call<bool>(level);
     const InvWalk* walk = module();
-    return showing_none || (walk != nullptr && handles_screen(*walk) && sdk::actor::local_player() != 0);
+    return showing_none || (walk != nullptr && handles_screen(*walk) && sdk::actor::local_player());
 }
 
 void install() {

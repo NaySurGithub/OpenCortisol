@@ -536,7 +536,7 @@ Result place(const Mlg& mlg, std::uintptr_t player, const Body& body, const sdk:
 void logic_tick(Mlg& mlg, std::uintptr_t player) {
     Body body;
     sdk::actor::View view;
-    if (!read_body(player, body) || !sdk::actor::read_view(player, view)) {
+    if (!read_body(player, body) || !sdk::actor::read_view(sdk::Actor::from_address(player), view)) {
         return;
     }
     if (state.use_down) {
@@ -657,7 +657,8 @@ void logic_tick(Mlg& mlg, std::uintptr_t player) {
     }
 }
 
-void on_turn(std::uintptr_t player, float* delta) {
+void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
+    const auto player = local_player_ref.address();
     Mlg* mlg = module();
     std::lock_guard lock(state_mutex);
     if (mlg == nullptr || player == 0) {
@@ -675,7 +676,7 @@ void on_turn(std::uintptr_t player, float* delta) {
     }
     if (state.aiming && !silent_rotation.load()) {
         sdk::actor::View view;
-        if (sdk::actor::read_view(player, view)) {
+        if (sdk::actor::read_view(sdk::as_actor(local_player_ref), view)) {
             logic::scaffold::apply_rotation(view, delta);
         }
     }

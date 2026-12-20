@@ -1,10 +1,12 @@
 #pragma once
 
-#include <cstdint>
+#include "engine/sdk/NativeRef.hpp"
+
 #include <array>
+#include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
-#include <memory>
 
 namespace cortisol::engine::sdk::world {
 
@@ -25,6 +27,6 @@ struct PlayerEntry {
 
 // every name in the server's player list (what the pause screen lists), in the game's map order; read on the
 // game thread, the list is rewritten by its packet handler
-[[nodiscard]] std::vector<PlayerEntry> player_list(std::uintptr_t local_player, bool include_skins = false);
+[[nodiscard]] std::vector<PlayerEntry> player_list(LocalPlayer local_player, bool include_skins = false);
 
 }

@@ -16,7 +16,8 @@ using Clock = std::chrono::steady_clock;
 Clock::time_point checked_at{};
 
 // chunk lookups belong on the game thread, so the hud reads a name refreshed here a few times a second
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     const auto now = Clock::now();
     if (now - checked_at < std::chrono::milliseconds(250)) {
         return;

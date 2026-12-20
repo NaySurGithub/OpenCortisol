@@ -33,11 +33,12 @@ int cycles = 0;
 float last_offset = 0.0F;
 
 // read on the game thread: holding attack while standing on dry ground, not flying
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     const bool enabled = client::feature::Manager::instance().enabled<Criticals>() != nullptr;
     sdk::actor::View view;
     armed.store(enabled && player != 0 && !rendering::is_menu_visible() && rendering::is_game_cursor_locked() &&
-                platform::input::held(platform::input::Action::attack) && sdk::actor::read_view(player, view) &&
+                platform::input::held(platform::input::Action::attack) && sdk::actor::read_view(sdk::as_actor(local_player_ref), view) &&
                 view.on_ground && !sdk::actor::in_liquid(player) && !sdk::actor::is_flying());
 }
 

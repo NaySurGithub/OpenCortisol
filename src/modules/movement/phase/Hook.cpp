@@ -22,7 +22,8 @@ bool flattened = false;
 // the reference's packet clip needs a server that teleports you to the sent position, bedrock never does that.
 // a box with no height still lands on the floor, but block overlap is strict so it never touches a wall beside it.
 // the game only moves the box by the frame's delta, so the flat box sticks until we put the height back
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     auto* phase = client::feature::Manager::instance().find<Phase>();
     const bool enabled = phase != nullptr && phase->is_enabled();
     if (!enabled && !flattened) {

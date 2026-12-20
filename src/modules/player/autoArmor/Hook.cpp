@@ -213,7 +213,7 @@ bool has_upgrade(std::uintptr_t player, bool compare_durability) {
 // bedrock only moves items through an open screen, so outside of one the inventory gets opened first
 void tick() {
     AutoArmor* auto_armor = module();
-    const std::uintptr_t player = sdk::actor::local_player();
+    const std::uintptr_t player = sdk::actor::local_player().address();
     if (auto_armor == nullptr || player == 0 || !auto_armor->open_inventory() || auto_armor->inventory_only() ||
         rendering::is_menu_visible() || !rendering::is_game_cursor_locked()) {
         return;
@@ -228,7 +228,8 @@ void tick() {
     open_pending = true;
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     AutoArmor* auto_armor = module();
     std::lock_guard lock(state_mutex);
     const auto now = Clock::now();

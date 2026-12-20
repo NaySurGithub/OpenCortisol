@@ -37,7 +37,7 @@ bool should_sprint(const client::feature::impl::combat::Sprint& sprint, std::uin
 
 void tick() {
     auto* sprint = client::feature::Manager::instance().find<client::feature::impl::combat::Sprint>();
-    const std::uintptr_t player = sdk::actor::local_player();
+    const std::uintptr_t player = sdk::actor::local_player().address();
     if (sprint == nullptr || !sprint->is_enabled() || player == 0) {
         release();
         return;

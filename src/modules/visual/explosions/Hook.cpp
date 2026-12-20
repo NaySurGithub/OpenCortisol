@@ -24,7 +24,8 @@ Clock::time_point ticked_at{};
 // ticks since each tnt was first seen, the pulse runs on it
 std::unordered_map<std::uint32_t, int> ages;
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     auto* explosions = client::feature::Manager::instance().find<Explosions>();
     if (explosions == nullptr || !explosions->is_enabled()) {
         ages.clear();
@@ -36,7 +37,7 @@ void on_turn(std::uintptr_t player, float*) {
         ticked_at = now;
     }
     sdk::actor::View view;
-    if (!sdk::actor::read_view(player, view)) {
+    if (!sdk::actor::read_view(sdk::as_actor(local_player_ref), view)) {
         return;
     }
     std::vector<Explosions::Shown> shown;

@@ -105,7 +105,8 @@ void stop_sprinting(std::uintptr_t player) {
     sdk::entity::write_bytes(flags + (flag::sprinting >> 3), &byte, sizeof(byte));
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     Strafe* strafe = enabled<Strafe>();
     if (strafe == nullptr || player == 0) {
         state = {};

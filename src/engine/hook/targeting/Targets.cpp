@@ -212,7 +212,7 @@ const std::optional<std::uint32_t>& own_armor(std::uintptr_t local) {
 const std::string& own_tag(std::uintptr_t local) {
     Own& own = own_state(local);
     if (!own.has_tag) {
-        own.tag = sdk::actor::name_tag(local);
+        own.tag = sdk::actor::name_tag(sdk::Actor::from_address(local));
         own.has_tag = true;
     }
     return own.tag;
@@ -229,7 +229,7 @@ bool teammate(std::uintptr_t local, const Target& target) {
             return true;
         }
     }
-    const std::string other = sdk::actor::name_tag(sdk::actor::actor_of(local, target.identifier));
+    const std::string other = sdk::actor::name_tag(sdk::actor::actor_of(sdk::Actor::from_address(local), target.identifier));
     return anti_bot->is_teammate(own_tag(local), other);
 }
 
@@ -251,7 +251,7 @@ bool bot(std::uintptr_t local, const Target& target, const float* eye) {
     sample.standing = !solid(reader, target.position[0], feet, target.position[2]) &&
         solid(reader, target.position[0], below, target.position[2]);
     sample.invisible = sdk::actor::has_flag(local, target.identifier, sdk::actor::flag::invisible);
-    sample.name_tag = sdk::actor::name_tag(sdk::actor::actor_of(local, target.identifier));
+    sample.name_tag = sdk::actor::name_tag(sdk::actor::actor_of(sdk::Actor::from_address(local), target.identifier));
     const float dx = target.position[0] - eye[0];
     const float dy = target.position[1] - eye[1];
     const float dz = target.position[2] - eye[2];
@@ -307,7 +307,7 @@ std::vector<Entity> entities_of_type(std::uintptr_t local, std::string_view type
             entity.previous[axis] = vector[axis + 3];
             entity.motion[axis] = vector[axis + 6];
         }
-        const std::uintptr_t actor = sdk::actor::actor_of(local, entity.identifier);
+        const std::uintptr_t actor = sdk::actor::actor_of(sdk::Actor::from_address(local), entity.identifier).address();
         entity.on_ground = actor != 0 && sdk::entity::has_component(actor, kOnGround);
         out.push_back(entity);
     }
@@ -316,7 +316,7 @@ std::vector<Entity> entities_of_type(std::uintptr_t local, std::string_view type
 
 std::string entity_type(std::uintptr_t local, std::uint32_t identifier) {
     std::string type;
-    const std::uintptr_t actor = sdk::actor::actor_of(local, identifier);
+    const std::uintptr_t actor = sdk::actor::actor_of(sdk::Actor::from_address(local), identifier).address();
     if (actor == 0 || !read_string(actor + layout::NameTag::ActorIdentifier, type)) {
         return {};
     }
@@ -491,7 +491,7 @@ bool is_teammate(std::uintptr_t local, const Target& target) {
 }
 
 bool is_friend(std::uintptr_t local, std::uint32_t identifier) {
-    return client::friends::is_friend(sdk::actor::name_tag(sdk::actor::actor_of(local, identifier)));
+    return client::friends::is_friend(sdk::actor::name_tag(sdk::actor::actor_of(sdk::Actor::from_address(local), identifier)));
 }
 
 bool allowed(std::uintptr_t local, const Target& target, const client::feature::TargetFilter& filter,

@@ -20,7 +20,8 @@ constexpr auto kResend = std::chrono::milliseconds(500);
 float applied = 1.0F;
 Clock::time_point sent_at{};
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     const auto* timer = client::feature::Manager::instance().find<Timer>();
     const float wanted = timer != nullptr && timer->is_enabled() && player != 0 ? timer->speed() : 1.0F;
     const auto now = Clock::now();

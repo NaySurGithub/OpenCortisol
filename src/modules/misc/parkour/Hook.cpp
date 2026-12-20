@@ -114,7 +114,8 @@ void tick(std::uintptr_t actor) {
     state.pending = true;
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     if (!enabled<Parkour>() || player == 0) {
         if (state.pending) {
             release_jump();

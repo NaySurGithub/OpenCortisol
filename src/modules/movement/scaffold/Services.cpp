@@ -172,7 +172,7 @@ bool clear_below(const sdk::actor::View& player, float shrink) {
     const int y = static_cast<int>(std::floor(player.low[1] - 0.5F));
     for (int x = static_cast<int>(std::floor(min_x)); x <= static_cast<int>(std::floor(max_x)); ++x) {
         for (int z = static_cast<int>(std::floor(min_z)); z <= static_cast<int>(std::floor(max_z)); ++z) {
-            if (sdk::world::solid_or_unknown_at(player.actor, x, y, z)) {
+            if (sdk::world::solid_or_unknown_at(player.actor.address(), x, y, z)) {
                 return false;
             }
         }
@@ -229,7 +229,7 @@ Hit raycast(const sdk::actor::View& player, float yaw, float pitch, double reach
         const double travelled = next[axis];
         cell[axis] += step[axis];
         next[axis] += delta[axis];
-        if (sdk::world::solid_or_unknown_at(player.actor, cell[0], cell[1], cell[2])) {
+        if (sdk::world::solid_or_unknown_at(player.actor.address(), cell[0], cell[1], cell[2])) {
             Hit hit{true, cell[0], cell[1], cell[2], kFaces[axis][step[axis] > 0 ? 1 : 0]};
             for (int index = 0; index < 3; ++index) {
                 hit.point[index] = origin[index] + direction[index] * travelled;
@@ -257,7 +257,7 @@ int bridge_face(int direction) {
 
 bool placement_ready(const sdk::actor::View& player, int direction) {
     Hit hit;
-    if (!game_hit(player.actor, hit) || !hit.block || hit.y != static_cast<int>(placement_y(player)) || hit.face < 2) {
+    if (!game_hit(player.actor.address(), hit) || !hit.block || hit.y != static_cast<int>(placement_y(player)) || hit.face < 2) {
         return false;
     }
     const int wanted = bridge_face(direction);

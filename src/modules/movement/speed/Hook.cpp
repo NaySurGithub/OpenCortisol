@@ -21,7 +21,8 @@ using namespace sdk::entity::component;
 constexpr float kRadians = logic::kRadiansPerDegree;
 
 // written every turn update, the game rebuilds horizontal motion from input each tick and would eat a slower write
-void on_turn(std::uintptr_t actor, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto actor = local_player_ref.address();
     auto* speed = client::feature::Manager::instance().find<Speed>();
     if (speed == nullptr || !speed->is_enabled() || actor == 0) {
         return;

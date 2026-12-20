@@ -133,7 +133,7 @@ bool level_with_target(std::uintptr_t player) {
 
 client::feature::impl::combat::Reach::Conditions player_conditions() {
     client::feature::impl::combat::Reach::Conditions conditions;
-    const std::uintptr_t player = sdk::actor::local_player();
+    const std::uintptr_t player = sdk::actor::local_player().address();
     if (player == 0) {
         return conditions;
     }

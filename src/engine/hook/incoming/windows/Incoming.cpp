@@ -152,7 +152,7 @@ void on_dispatch(Registers& registers) {
     }
     auto& context = *static_cast<safetyhook::Context*>(registers.native());
     // the handler held packets point at belongs to the old session after a world change; drop them unhandled
-    sync_player(sdk::actor::local_player());
+    sync_player(sdk::actor::local_player().address());
     if (context.rcx == 0) {
         return;
     }
@@ -164,7 +164,7 @@ void on_dispatch(Registers& registers) {
         identifier = *reinterpret_cast<std::uintptr_t*>(context.rbp + layout::Incoming::IdentifierSlot);
     }
     // Local visuals need the client handler even if the time packet is held before native dispatch.
-    if (id == kSetTime && callback != 0 && identifier != 0 && sdk::actor::local_player() != 0) {
+    if (id == kSetTime && callback != 0 && identifier != 0 && sdk::actor::local_player()) {
         sdk::network::note_client_handler(callback, identifier);
     }
 

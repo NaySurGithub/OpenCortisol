@@ -86,9 +86,10 @@ std::optional<block_break::Target> pick(std::uintptr_t player, const Nuker& nuke
     return best;
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     const auto* nuker = client::feature::Manager::instance().enabled<Nuker>();
-    if (nuker == nullptr || player == 0 || rendering::is_menu_visible() || !rendering::is_game_cursor_locked()) {
+    if (nuker == nullptr || !local_player_ref || rendering::is_menu_visible() || !rendering::is_game_cursor_locked()) {
         if (current) {
             block_break::release(Owner::nuker);
             current.reset();

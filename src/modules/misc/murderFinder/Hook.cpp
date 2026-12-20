@@ -114,7 +114,7 @@ void tick(MurderFinder& finder, std::uintptr_t player) {
         }
         const bool known = std::find(murderers.begin(), murderers.end(), target.identifier) != murderers.end();
         const std::string name = known || finder.callout()
-            ? clean_name(sdk::actor::name_tag(sdk::actor::actor_of(player, target.identifier)))
+            ? clean_name(sdk::actor::name_tag(sdk::actor::actor_of(sdk::Actor::from_address(player), target.identifier)))
             : std::string();
         if (known) {
             present.push_back(name);
@@ -126,7 +126,7 @@ void tick(MurderFinder& finder, std::uintptr_t player) {
             continue;
         }
         murderers.push_back(target.identifier);
-        present.push_back(clean_name(sdk::actor::name_tag(sdk::actor::actor_of(player, target.identifier))));
+        present.push_back(clean_name(sdk::actor::name_tag(sdk::actor::actor_of(sdk::Actor::from_address(player), target.identifier))));
         if (finder.callout()) {
             if (std::string message = pick_message(finder, present.back()); !message.empty()) {
                 pending.push_back(std::move(message));
@@ -136,7 +136,8 @@ void tick(MurderFinder& finder, std::uintptr_t player) {
     finder.publish(std::move(present));
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     MurderFinder* finder = module();
     std::lock_guard lock(state_mutex);
     if (finder == nullptr || player == 0) {

@@ -110,7 +110,8 @@ std::shared_ptr<const std::vector<Surface>> terrain(std::uintptr_t player, const
     return surfaces;
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     auto* module = client::feature::Manager::instance().find<JumpCircles>();
     if (module == nullptr || !module->is_enabled() || player == 0) {
         trigger.reset();

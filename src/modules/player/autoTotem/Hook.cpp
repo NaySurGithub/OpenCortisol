@@ -203,7 +203,7 @@ void on_screen(void* controller) {
         }
         state.pending_destination.reset();
     }
-    const auto player = sdk::actor::local_player();
+    const auto player = sdk::actor::local_player().address();
     const int selected = sdk::actor::selected_slot(player);
     sdk::actor::HeldItem offhand;
     sdk::actor::HeldItem main;
@@ -257,7 +257,8 @@ int count_totems(std::uintptr_t player) {
 }
 
 // outside the inventory: count the totems and open the inventory when one needs equipping
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     AutoTotem* totem = module();
     if (totem == nullptr || player == 0) {
         if (auto* any = client::feature::Manager::instance().find<AutoTotem>()) {

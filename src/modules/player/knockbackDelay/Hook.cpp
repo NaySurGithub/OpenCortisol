@@ -110,7 +110,7 @@ bool own_knockback(std::uintptr_t player, int id, std::uintptr_t packet) {
 // once our knockback is held, everything after it waits too so it all lands in order
 bool hold(int id, std::uintptr_t packet) {
     KnockbackDelay* delay = module();
-    const std::uintptr_t player = sdk::actor::local_player();
+    const std::uintptr_t player = sdk::actor::local_player().address();
     const auto now = Clock::now();
     if (delay == nullptr || player == 0) {
         state.holding = false;
@@ -139,7 +139,8 @@ bool hold(int id, std::uintptr_t packet) {
     return state.holding;
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     if (module() == nullptr || player == 0) {
         return;
     }

@@ -329,7 +329,7 @@ void on_screen(void* controller) {
     }
     std::lock_guard lock(state_mutex);
     state.screen_ticked = Clock::now();
-    const std::uintptr_t player = sdk::actor::local_player();
+    const std::uintptr_t player = sdk::actor::local_player().address();
     if (player == 0) {
         return;
     }
@@ -374,7 +374,8 @@ bool open(std::uintptr_t player, bool hidden) {
     return true;
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     InvCleaner* cleaner = module();
     std::lock_guard lock(state_mutex);
     if (cleaner == nullptr || player == 0) {

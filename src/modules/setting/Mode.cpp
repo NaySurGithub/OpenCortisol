@@ -3,7 +3,6 @@
 #include "platform/config/Profile.hpp"
 
 #include <algorithm>
-#include <cmath>
 #include <utility>
 
 namespace cortisol::client::feature::setting {
@@ -17,14 +16,14 @@ Mode::Mode(feature::Base& owner, std::string id, std::string name, std::vector<s
 }
 
 void Mode::load() {
-    index_ = normalize(static_cast<int>(std::lround(platform::config::get_number(config_key(), fallback_))));
+    index_ = normalize(platform::config::get_integer(config_key(), fallback_));
 }
 
 int Mode::index() const {
     return index_;
 }
 std::string_view Mode::value() const {
-    return options_[static_cast<std::size_t>(index_)];
+    return options_.empty() ? std::string_view{} : options_[static_cast<std::size_t>(index_)];
 }
 std::span<const std::string_view> Mode::options() const {
     return options_;

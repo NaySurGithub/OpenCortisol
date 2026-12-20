@@ -310,7 +310,8 @@ void tick(BedBreaker& breaker, std::uintptr_t player) {
     publish(breaker, player);
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     BedBreaker* breaker = module();
     if (breaker == nullptr || player == 0) {
         hold_attack(false);

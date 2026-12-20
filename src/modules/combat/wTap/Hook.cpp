@@ -41,7 +41,7 @@ void tick() {
         return;
     }
     const bool released = w_tap->forward_released();
-    const std::uintptr_t state = sdk::actor::move_input_state(sdk::actor::local_player());
+    const std::uintptr_t state = sdk::actor::move_input_state(sdk::actor::local_player().address());
     if (released && state != 0) {
         sdk::actor::set_move_input(state, sdk::actor::move_forward, false);
     }

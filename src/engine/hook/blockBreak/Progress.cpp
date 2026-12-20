@@ -105,12 +105,13 @@ bool angles_to(std::uintptr_t player, const Block& block, float& yaw, float& pit
 }
 
 // not silent: the camera itself turns onto the block, every frame
-void on_turn(std::uintptr_t player, float* delta) {
+void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
+    const auto player = local_player_ref.address();
     const auto rotation = active_rotation();
     float yaw = 0.0F;
     float pitch = 0.0F;
     float current[2]{};
-    if (!rotation || rotation->silent || delta == nullptr || player == 0 ||
+    if (!rotation || rotation->silent || delta == nullptr || !local_player_ref ||
         !angles_to(player, rotation->block, yaw, pitch) ||
         !sdk::entity::read_floats(sdk::entity::find_component(player, kActorRotation, kActorRotationSize), current,
                                   2)) {
@@ -127,7 +128,7 @@ void on_write(std::uintptr_t packet) {
         return;
     }
     const auto rotation = active_rotation();
-    const std::uintptr_t player = sdk::actor::local_player();
+    const std::uintptr_t player = sdk::actor::local_player().address();
     float yaw = 0.0F;
     float pitch = 0.0F;
     if (!rotation || !rotation->silent || player == 0 || !angles_to(player, rotation->block, yaw, pitch)) {

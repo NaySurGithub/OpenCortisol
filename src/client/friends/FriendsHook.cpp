@@ -73,7 +73,8 @@ std::string username(std::string_view tag) {
     return word.empty() ? last : word;
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     if (!client::friends::take_crosshair_toggle() || player == 0) {
         return;
     }
@@ -104,7 +105,7 @@ void on_turn(std::uintptr_t player, float*) {
     if (closest == 0) {
         return;
     }
-    const std::string name = username(sdk::actor::name_tag(sdk::actor::actor_of(player, closest)));
+    const std::string name = username(sdk::actor::name_tag(sdk::actor::actor_of(sdk::as_actor(local_player_ref), closest)));
     if (name.empty()) {
         return;
     }

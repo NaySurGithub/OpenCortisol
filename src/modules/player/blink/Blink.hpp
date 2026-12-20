@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/sdk/NativeRef.hpp"
 #include "modules/Base.hpp"
 #include "modules/setting/Boolean.hpp"
 #include "modules/setting/Mode.hpp"
@@ -44,7 +45,7 @@ public:
 
     // the hook publishes how many packets it holds and the breadcrumb trail it laid
     void publish(int choked, std::vector<std::array<float, 3>> trail);
-    void show_local_fake(std::uintptr_t owner, const std::array<float, 3>& feet, float height, float pitch, float yaw,
+    void show_local_fake(engine::sdk::LocalPlayer owner, const std::array<float, 3>& feet, float height, float pitch, float yaw,
                          std::shared_ptr<const engine::sdk::world::PlayerSkin> skin);
     void clear_local_fake();
 
@@ -63,7 +64,7 @@ private:
     mutable std::mutex mutex_;
     std::vector<std::array<float, 3>> trail_;
     struct LocalFake {
-        std::uintptr_t owner;
+        engine::sdk::LocalPlayer owner;
         std::array<float, 3> feet;
         float height;
         rendering::world::humanoid::Pose pose;

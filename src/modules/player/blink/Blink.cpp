@@ -44,7 +44,7 @@ void Blink::publish(int choked, std::vector<std::array<float, 3>> trail) {
     trail_ = std::move(trail);
 }
 
-void Blink::show_local_fake(std::uintptr_t owner, const std::array<float, 3>& feet, float height, float pitch, float yaw,
+void Blink::show_local_fake(engine::sdk::LocalPlayer owner, const std::array<float, 3>& feet, float height, float pitch, float yaw,
                            std::shared_ptr<const engine::sdk::world::PlayerSkin> skin) {
     std::lock_guard lock(mutex_);
     rendering::world::humanoid::Pose pose;

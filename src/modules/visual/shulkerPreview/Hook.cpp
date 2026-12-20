@@ -24,7 +24,7 @@ bool is_shulker(std::uintptr_t player, const ShulkerPreview::Position& position)
 
 void on_screen(void* controller) {
     auto* preview = client::feature::Manager::instance().enabled<ShulkerPreview>();
-    const auto player = sdk::actor::local_player();
+    const auto player = sdk::actor::local_player().address();
     ShulkerPreview::Position position{};
     const bool located = player != 0 && container::block_position(controller, position);
     const bool collection = located && container::has_collection(controller, "container_items");
@@ -37,7 +37,8 @@ void on_screen(void* controller) {
     preview->remember(sdk::world::player_region(player), position, std::move(items));
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     auto* preview = client::feature::Manager::instance().enabled<ShulkerPreview>();
     if (preview == nullptr) return;
     const auto world = sdk::world::player_region(player);

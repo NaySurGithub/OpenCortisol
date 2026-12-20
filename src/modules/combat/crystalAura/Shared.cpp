@@ -441,12 +441,12 @@ void attack_entity(std::uintptr_t player, const Entity& entity) {
     sdk::actor::swing(player);
     const float position[3]{static_cast<float>(entity.feet.x), static_cast<float>(entity.feet.y),
                             static_cast<float>(entity.feet.z)};
-    (void)sdk::actor::attack(player, sdk::actor::actor_of(player, entity.identifier), position);
+    (void)sdk::actor::attack(player, sdk::actor::actor_of(sdk::Actor::from_address(player), entity.identifier).address(), position);
 }
 
 std::int64_t unique_id(std::uintptr_t player, std::uint32_t identifier) {
     std::int64_t unique = 0;
-    const std::uintptr_t actor = sdk::actor::actor_of(player, identifier);
+    const std::uintptr_t actor = sdk::actor::actor_of(sdk::Actor::from_address(player), identifier).address();
     if (actor == 0 || !sdk::entity::read_bytes(sdk::entity::find_component(actor, kUniqueId, sizeof(unique)), &unique, sizeof(unique))) {
         return 0;
     }
@@ -454,7 +454,7 @@ std::int64_t unique_id(std::uintptr_t player, std::uint32_t identifier) {
 }
 
 bool singleplayer(std::uintptr_t player) {
-    return sdk::world::world_kind(player) == sdk::world::WorldKind::local;
+    return sdk::world::world_kind(sdk::LocalPlayer::from_address(player)) == sdk::world::WorldKind::local;
 }
 
 bool freecam_on() {

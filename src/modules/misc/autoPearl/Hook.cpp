@@ -522,7 +522,8 @@ void note_pearl_use(std::uintptr_t player) {
     state.use_was_held = held;
 }
 
-void on_turn(std::uintptr_t player, float* delta) {
+void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
+    const auto player = local_player_ref.address();
     AutoPearl* auto_pearl = module();
     std::lock_guard lock(state_mutex);
     if (auto_pearl == nullptr || player == 0) {
@@ -532,7 +533,7 @@ void on_turn(std::uintptr_t player, float* delta) {
         return;
     }
     sdk::actor::View view;
-    if (!sdk::actor::read_view(player, view)) {
+    if (!sdk::actor::read_view(sdk::as_actor(local_player_ref), view)) {
         return;
     }
     note_pearl_use(player);

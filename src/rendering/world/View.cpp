@@ -81,7 +81,7 @@ ImVec2 to_screen(const Clip& point) {
 }
 
 struct Raw {
-    std::uintptr_t player = 0;
+    engine::sdk::LocalPlayer player;
     std::uintptr_t registry = 0;
     Clock::time_point sampled_at{};
     float view[16]{};
@@ -96,8 +96,8 @@ Raw captured;
 // the frame being presented was recorded one renderLevel earlier than the newest capture
 Raw presented;
 
-bool current(const Raw& raw, std::uintptr_t player, std::uintptr_t registry, Clock::time_point now) {
-    return player != 0 && registry != 0 && raw.player == player && raw.registry == registry &&
+bool current(const Raw& raw, engine::sdk::LocalPlayer player, std::uintptr_t registry, Clock::time_point now) {
+    return player && registry != 0 && raw.player == player && raw.registry == registry &&
         now - raw.sampled_at < kCaptureAge;
 }
 
@@ -128,18 +128,18 @@ std::optional<CameraEye> eye_of(const Raw& raw) {
     return eye;
 }
 
-bool read_game(std::uintptr_t player, Raw& raw) {
-    std::uintptr_t client = engine::sdk::actor::local_client();
-    if (client == 0 && layout::Block::LocalPlayerClient != 0) {
-        client = read_pointer(player + layout::Block::LocalPlayerClient);
+bool read_game(engine::sdk::LocalPlayer player, Raw& raw) {
+    auto client = engine::sdk::actor::local_client();
+    if (!client) {
+        client = engine::sdk::actor::client_of(player);
     }
-    if (layout::Camera::ClientMatrices == 0 || client == 0) {
+    if (layout::Camera::ClientMatrices == 0 || !client) {
         return false;
     }
     const std::uintptr_t matrices =
-        read_pointer(read_pointer(client + layout::Camera::ClientMatrices) + layout::Camera::Matrices);
+        read_pointer(read_pointer(client.address() + layout::Camera::ClientMatrices) + layout::Camera::Matrices);
     const std::uintptr_t source =
-        read_pointer(read_pointer(client + layout::Camera::ClientCamera) + layout::Camera::Camera);
+        read_pointer(read_pointer(client.address() + layout::Camera::ClientCamera) + layout::Camera::Camera);
     float* view = raw.view;
     float* projection = raw.projection;
     float* origin = raw.origin;
@@ -164,22 +164,22 @@ bool read_game(std::uintptr_t player, Raw& raw) {
         }
     }
     raw.player = player;
-    raw.registry = engine::sdk::entity::registry_of(player);
+    raw.registry = engine::sdk::entity::registry_of(player.address());
     raw.sampled_at = Clock::now();
     return true;
 }
 
 // windows: the frame's own view and projection, so bobbing, f5, zoom and sprint fov all line up
-bool from_game(std::uintptr_t player, const ImVec2& display) {
+bool from_game(engine::sdk::LocalPlayer player, const ImVec2& display) {
     Raw raw;
-    const auto registry = engine::sdk::entity::registry_of(player);
+    const auto registry = engine::sdk::entity::registry_of(player.address());
     {
         std::lock_guard lock(captured_mutex);
         if (current(presented, player, registry, Clock::now())) {
             raw = presented;
         }
     }
-    if (raw.player == 0 && !read_game(player, raw)) {
+    if (!raw.player && !read_game(player, raw)) {
         return false;
     }
     const float* view = raw.view;
@@ -209,10 +209,10 @@ bool from_game(std::uintptr_t player, const ImVec2& display) {
 }
 
 // fallback: eye and rotation from the player, fov from the options; drifts with view bobbing and f5
-bool from_player(std::uintptr_t player, const float* state, const ImVec2& display) {
+bool from_player(engine::sdk::LocalPlayer player, const float* state, const ImVec2& display) {
     float rotation[2]{};
     if (!engine::sdk::entity::read_floats(
-            engine::sdk::entity::find_component(player, kActorRotation, kActorRotationSize), rotation, 2) ||
+            engine::sdk::entity::find_component(player.address(), kActorRotation, kActorRotationSize), rotation, 2) ||
         !std::isfinite(rotation[1])) {
         return false;
     }
@@ -254,13 +254,13 @@ bool project_corners(const float* low, const float* high, std::array<ImVec2, 8>&
 void update() {
     camera.valid = false;
     camera.eye.reset();
-    const std::uintptr_t player = engine::sdk::actor::local_player();
+    const auto player = engine::sdk::actor::local_player();
     const ImVec2 display = ImGui::GetIO().DisplaySize;
-    if (player == 0 || !engine::sdk::actor::in_world() || display.x <= 0.0F || display.y <= 0.0F) {
+    if (!player || !engine::sdk::actor::in_world() || display.x <= 0.0F || display.y <= 0.0F) {
         return;
     }
     float state[6]{};
-    if (!engine::sdk::entity::read_floats(engine::sdk::entity::find_component(player, kStateVector, kStateVectorSize),
+    if (!engine::sdk::entity::read_floats(engine::sdk::entity::find_component(player.address(), kStateVector, kStateVectorSize),
                                           state, 6) ||
         !std::isfinite(state[0])) {
         return;
@@ -290,16 +290,16 @@ void update() {
 }
 
 void capture() {
-    const std::uintptr_t player = engine::sdk::actor::local_player();
+    const auto player = engine::sdk::actor::local_player();
     Raw raw;
-    const bool valid = player != 0 && read_game(player, raw);
+    const bool valid = player && read_game(player, raw);
     std::lock_guard lock(captured_mutex);
     presented = valid && current(captured, raw.player, raw.registry, raw.sampled_at) ? captured : raw;
     captured = valid ? raw : Raw{};
 }
 
-std::optional<CameraEye> latest_camera_eye(std::uintptr_t player) {
-    const auto registry = engine::sdk::entity::registry_of(player);
+std::optional<CameraEye> latest_camera_eye(engine::sdk::LocalPlayer player) {
+    const auto registry = engine::sdk::entity::registry_of(player.address());
     std::lock_guard lock(captured_mutex);
     return current(captured, player, registry, Clock::now()) ? eye_of(captured) : std::nullopt;
 }
@@ -384,11 +384,11 @@ bool screen_rays(const float* point, ScreenRays& out) {
 #endif
 
 bool render_offset(std::uint32_t identifier, const float* tick_position, float* offset) {
-    const std::uintptr_t player = engine::sdk::actor::local_player();
+    const auto player = engine::sdk::actor::local_player();
     float drawn[3]{};
-    if (player == 0 ||
+    if (!player ||
         !engine::sdk::entity::read_floats(
-            engine::sdk::entity::find_component(player, identifier, kRenderPosition, kRenderPositionSize), drawn, 3)) {
+            engine::sdk::entity::find_component(player.address(), identifier, kRenderPosition, kRenderPositionSize), drawn, 3)) {
         return false;
     }
     float squared = 0.0F;

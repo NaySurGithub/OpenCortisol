@@ -33,8 +33,9 @@ float on_destroy_speed(void* player, void* block) {
 }
 
 // servers that only check the client's progress still get the full bar right away
-void on_turn(std::uintptr_t player, float*) {
-    if (player == 0 || !active())
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
+    if (!local_player_ref || !active())
         return;
     const float progress = block_break::destroy_progress(player);
     if (progress > 0.0F && progress < 1.0F)

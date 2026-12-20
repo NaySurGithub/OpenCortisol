@@ -297,7 +297,7 @@ incoming::Delay on_packet(int id, std::uintptr_t packet) {
         return {};
     }
     incoming::Delay delay;
-    const std::uintptr_t local = sdk::actor::local_player();
+    const std::uintptr_t local = sdk::actor::local_player().address();
     if (id == kStartGame || id == kChangeDimension) {
         reset_all();
         back_track->publish(std::nullopt);
@@ -377,7 +377,7 @@ incoming::Delay on_packet(int id, std::uintptr_t packet) {
 }
 
 void on_attack(std::uintptr_t, std::uintptr_t target) {
-    const auto local = sdk::actor::local_player();
+    const auto local = sdk::actor::local_player().address();
     BackTrack* back_track = module();
     if (back_track == nullptr || local == 0 || target == 0 || target == local) {
         return;
@@ -388,7 +388,7 @@ void on_attack(std::uintptr_t, std::uintptr_t target) {
     read(sdk::entity::find_component(target, kUniqueId, sizeof(attacked.unique)), attacked.unique);
     Vec3 position{};
     if (!read(target + kContextIdentifier, attacked.identifier) || attacked.identifier == sdk::entity::kNoEntity ||
-        (attacked.runtime == kNone && sdk::world::world_kind(local) != sdk::world::WorldKind::local) ||
+        (attacked.runtime == kNone && sdk::world::world_kind(sdk::LocalPlayer::from_address(local)) != sdk::world::WorldKind::local) ||
         sdk::entity::registry_of(target) != sdk::entity::registry_of(local) ||
         !position_of(local, attacked.identifier, position)) {
         return;
@@ -411,7 +411,8 @@ void on_attack(std::uintptr_t, std::uintptr_t target) {
 }
 
 // every client tick: step the drawn position and hand the box to the module
-void on_turn(std::uintptr_t local, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto local = local_player_ref.address();
     incoming::drain_timed(local);
     BackTrack* back_track = module();
     if (back_track == nullptr) {
@@ -426,7 +427,7 @@ void on_turn(std::uintptr_t local, float*) {
             return;
         }
         state.ticked_at = now;
-        const auto actor = state.active.actor ? sdk::actor::actor_of(local, state.active.identifier) : 0;
+        const auto actor = state.active.actor ? sdk::actor::actor_of(sdk::as_actor(local_player_ref), state.active.identifier).address() : 0;
         Vec3 live_low{};
         Vec3 live_high{};
         Vec3 live_position{};
@@ -443,7 +444,7 @@ void on_turn(std::uintptr_t local, float*) {
         } else {
             // Solo worlds can advance an actor without a serialized movement update for the client.
             if (now - state.last_movement >= kQuietMovement &&
-                sdk::world::world_kind(local) == sdk::world::WorldKind::local && state.target != live_position) {
+                sdk::world::world_kind(local_player_ref) == sdk::world::WorldKind::local && state.target != live_position) {
                 if (state.active.runtime != kNone)
                     state.server[state.active.runtime] = live_position;
                 state.last_snapshot = live_position;

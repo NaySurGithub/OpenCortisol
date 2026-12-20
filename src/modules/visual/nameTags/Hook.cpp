@@ -207,7 +207,7 @@ std::string absorption_text(std::uintptr_t actor) {
 
 void build(const NameTags& tags, std::uintptr_t player, std::uint32_t self, const targeting::Target& target,
            std::uintptr_t actor, bool is_player, const Options& options, NameTags::Shown& tag) {
-    const std::string server_tag = sdk::actor::name_tag(actor);
+    const std::string server_tag = sdk::actor::name_tag(sdk::Actor::from_address(actor));
     const std::string shown_name = server_tag.empty() ? type_name(actor) : server_tag;
     std::string text = section('a') + section('r') + shown_name;
     const auto settings = client::friends::settings();
@@ -358,7 +358,7 @@ std::vector<NameTags::Shown> collect(const NameTags& tags, std::uintptr_t player
         const int whole_distance = static_cast<int>(tag.distance);
         if (rebuild || cached->second.options != options ||
             (options.distance && cached->second.distance != whole_distance)) {
-            build(tags, player, self, target, sdk::actor::actor_of(player, target.identifier), target.player, options,
+            build(tags, player, self, target, sdk::actor::actor_of(sdk::Actor::from_address(player), target.identifier).address(), target.player, options,
                   tag);
         } else {
             const NameTags::Shown& old = cached->second.tag;
@@ -379,7 +379,8 @@ std::vector<NameTags::Shown> collect(const NameTags& tags, std::uintptr_t player
     return shown;
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     NameTags* tags = module();
     if (tags == nullptr || player == 0) {
         if (published) {

@@ -13,7 +13,12 @@ using namespace entity::component;
 
 }
 
-bool read_view(std::uintptr_t actor, View& out) {
+bool read_view(Actor source, View& result) {
+    if (!source) {
+        return false;
+    }
+    const auto actor = source.address();
+    View out;
     float box[6]{};
     float rotation[2]{};
     float position[3]{};
@@ -24,7 +29,7 @@ bool read_view(std::uintptr_t actor, View& out) {
         !entity::read_floats(entity::find_component(actor, kActorRotation, kActorRotationSize), rotation, 2)) {
         return false;
     }
-    out.actor = actor;
+    out.actor = source;
     for (int axis = 0; axis < 3; ++axis) {
         out.low[axis] = box[axis];
         out.high[axis] = box[axis + 3];
@@ -36,6 +41,7 @@ bool read_view(std::uintptr_t actor, View& out) {
     out.yaw = static_cast<float>(std::fmod(std::fmod(rotation[1], 360.0) + 360.0, 360.0));
     out.on_ground = entity::has_component(actor, kOnGround);
     out.sneaking = has_flag(actor, flag::sneaking);
+    result = out;
     return true;
 }
 

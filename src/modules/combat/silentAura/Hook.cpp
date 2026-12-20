@@ -530,7 +530,7 @@ std::optional<targeting::Target> mouse_over(std::uintptr_t player, const Look& v
     const float look[3]{-std::sin(yaw) * std::cos(pitch), -std::sin(pitch), std::cos(yaw) * std::cos(pitch)};
     sdk::actor::View eye_view;
     double block_distance = kBaseRange;
-    if (sdk::actor::read_view(player, eye_view)) {
+    if (sdk::actor::read_view(sdk::Actor::from_address(player), eye_view)) {
         const auto hit = logic::scaffold::raycast(eye_view, look_yaw, look_pitch, kBaseRange);
         if (hit.block) {
             block_distance =
@@ -625,7 +625,7 @@ void click(const SilentAura& aura, std::uintptr_t player, const Look& view) {
     if (!hit) {
         return;
     }
-    const std::uintptr_t target = sdk::actor::actor_of(player, hit->identifier);
+    const std::uintptr_t target = sdk::actor::actor_of(sdk::Actor::from_address(player), hit->identifier).address();
     if (will_land(target, hit->identifier) && sdk::actor::attack(player, target, hit->position)) {
         state.unconfirmed = hit->identifier;
         state.attacked_at = Clock::now();
@@ -692,7 +692,8 @@ void tick(SilentAura& aura, std::uintptr_t player, const Look& view) {
     update_aim(aura, player, view);
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     SilentAura* aura = module();
     std::lock_guard lock(state_mutex);
     if (aura == nullptr || player == 0) {

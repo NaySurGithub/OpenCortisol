@@ -128,10 +128,11 @@ void stop() {
     mining.reset();
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     const Regen* regen = client::feature::Manager::instance().enabled<Regen>();
     // the player's own clicks win: holding attack means fighting or mining by hand
-    if (regen == nullptr || player == 0 || rendering::is_menu_visible() || !rendering::is_game_cursor_locked() ||
+    if (regen == nullptr || !local_player_ref || rendering::is_menu_visible() || !rendering::is_game_cursor_locked() ||
         platform::input::held(platform::input::Action::attack)) {
         stop();
         return;

@@ -330,7 +330,7 @@ bool should_render_face(void* first, void* second, std::uint64_t face, void* bou
 
 // drops whatever was captured in another world before anything new is kept or used
 void same_world() {
-    const std::uintptr_t player = sdk::actor::local_player();
+    const std::uintptr_t player = sdk::actor::local_player().address();
     if (seen_with.exchange(player, std::memory_order_acq_rel) != player) {
         dirty_owner.store(nullptr, std::memory_order_release);
         coordinator.store(nullptr, std::memory_order_release);
@@ -423,7 +423,7 @@ void request_rebuild() {
 
 namespace {
 
-void on_game_thread(std::uintptr_t, float*) {
+void on_game_thread(sdk::LocalPlayer, float*) {
     if (reload_pending.load() && reload_chunks()) {
         reload_pending = false;
     }
@@ -442,7 +442,7 @@ std::string signature_of(XRay& xray) {
 
 bool reload_chunks() {
     float position[3]{};
-    const std::uintptr_t player = sdk::actor::local_player();
+    const std::uintptr_t player = sdk::actor::local_player().address();
     if (player == 0 ||
         !sdk::entity::read_floats(sdk::entity::find_component(player, kStateVector, kStateVectorSize), position, 3)) {
         return false;

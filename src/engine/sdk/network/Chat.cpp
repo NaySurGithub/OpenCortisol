@@ -27,7 +27,7 @@ struct ClientPointer {
 bool send_chat(std::uintptr_t, std::string_view text) {
     using Execute = std::uint8_t(CORTISOL_GAME_CALL*)(const abi::String*, ClientPointer*);
     auto* function = memory::resolve<void>(offsets::ClientCommand::Execute);
-    const std::uintptr_t client = actor::local_client();
+    const std::uintptr_t client = actor::local_client().address();
     // plain chat needs a TextPacket built by hand; the macros only ever send commands
     if (function == nullptr || client == 0 || !text.starts_with("/")) {
         return false;

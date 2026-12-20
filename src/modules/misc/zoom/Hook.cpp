@@ -42,7 +42,8 @@ void finish() {
     was_zooming = false;
 }
 
-void on_turn(std::uintptr_t player, float* delta) {
+void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
+    const auto player = local_player_ref.address();
     const auto now = Clock::now();
     float elapsed = std::min(std::chrono::duration<float>(now - last_turn).count(), 0.1F);
     last_turn = now;

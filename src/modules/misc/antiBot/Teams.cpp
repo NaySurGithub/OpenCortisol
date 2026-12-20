@@ -42,11 +42,11 @@ void tick() {
     }
     checked_at = now;
     auto* anti_bot = client::feature::Manager::instance().find<client::feature::impl::misc::AntiBot>();
-    const std::uintptr_t player = sdk::actor::local_player();
+    const std::uintptr_t player = sdk::actor::local_player().address();
     if (anti_bot == nullptr || player == 0) {
         return;
     }
-    const std::string own = sdk::actor::name_tag(player);
+    const std::string own = sdk::actor::name_tag(sdk::Actor::from_address(player));
     if (anti_bot->teams_by_armor()) {
         static std::optional<std::uint32_t> last_armor;
         const auto armor = targeting::armor_color(player, 0, true);

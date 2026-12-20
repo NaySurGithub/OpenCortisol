@@ -242,7 +242,7 @@ void strike(const InfiniteAura& aura, std::uintptr_t player, const targeting::Ta
     std::uint64_t tick = std::max(rebased ? wire_tick : 0, last_real_tick);
     const bool there = fly(*movement_template, *layout, current, destination, tick, target, aura.aim());
     if (there) {
-        if (const std::uintptr_t actor = sdk::actor::actor_of(player, target.identifier); actor != 0) {
+        if (const std::uintptr_t actor = sdk::actor::actor_of(sdk::Actor::from_address(player), target.identifier).address(); actor != 0) {
             sdk::actor::attack(player, actor, target.position);
             sdk::actor::swing(player);
         }
@@ -311,7 +311,8 @@ double fluctuated_cps(int cps) {
     return std::clamp(cps + std::uniform_real_distribution<double>(-1.0, 1.0)(engine()), 1.0, 255.0);
 }
 
-void on_turn(std::uintptr_t player, float* delta) {
+void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
+    const auto player = local_player_ref.address();
     // a new world starts its ticks over; the rebase from the last one doesn't carry
     if (player != rebased_player) {
         std::lock_guard lock(state_mutex);

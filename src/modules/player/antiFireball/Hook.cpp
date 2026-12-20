@@ -239,7 +239,7 @@ bool fireball_type(std::uintptr_t player, std::uint32_t identifier) {
     if (const auto found = state.is_fireball.find(identifier); found != state.is_fireball.end()) {
         return found->second;
     }
-    const std::uintptr_t actor = sdk::actor::actor_of(player, identifier);
+    const std::uintptr_t actor = sdk::actor::actor_of(sdk::Actor::from_address(player), identifier).address();
     std::string type = actor != 0 ? abi::read_string(actor + layout::NameTag::ActorIdentifier, 160) : std::string();
     if (const auto bracket = type.find('<'); bracket != std::string::npos) {
         type.resize(bracket);
@@ -402,7 +402,7 @@ bool can_acquire() {
 
 void attack_directly(std::uintptr_t player, std::uint32_t identifier, const Vec& at) {
     sdk::actor::swing(player);
-    sdk::actor::attack(player, sdk::actor::actor_of(player, identifier), at.data());
+    sdk::actor::attack(player, sdk::actor::actor_of(sdk::Actor::from_address(player), identifier).address(), at.data());
 }
 
 void stop_moving(const AntiFireball& anti) {
@@ -556,7 +556,8 @@ float step_towards(float difference, float speed, float elapsed) {
     return std::clamp(difference, -eased, eased);
 }
 
-void on_turn(std::uintptr_t player, float* delta) {
+void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
+    const auto player = local_player_ref.address();
     AntiFireball* anti = module();
     if (anti == nullptr || player == 0) {
         if (state.target != 0 || state.stopping) {
@@ -622,7 +623,7 @@ void on_write(std::uintptr_t packet) {
     if (!local_player::on_game_thread()) {
         return;
     }
-    const std::uintptr_t player = sdk::actor::local_player();
+    const std::uintptr_t player = sdk::actor::local_player().address();
     if (player == 0 || module() == nullptr) {
         state.hold_until_release = false;
         return;

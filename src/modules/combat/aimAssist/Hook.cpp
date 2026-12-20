@@ -297,7 +297,8 @@ void run_adaptive(std::uintptr_t player, const AimAssist& assist, const Aim& aim
     delta[0] -= output.pitch;
 }
 
-void assist_turn(std::uintptr_t player, float* delta_in) {
+void assist_turn(sdk::LocalPlayer local_player_ref, float* delta_in) {
+    const auto player = local_player_ref.address();
     aimed_at = 0;
     auto* assist = client::feature::Manager::instance().find<AimAssist>();
     auto* delta = delta_in;

@@ -127,7 +127,8 @@ void stop() {
     state = State{};
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     TpAura* aura = module();
     if (aura == nullptr || player == 0) {
         if (state.running) {
@@ -175,7 +176,7 @@ void on_turn(std::uintptr_t player, float*) {
 
     // a hit lands from where the server last saw us, the orbit point of the tick before, within reach of the target
     if (now >= state.next_attack) {
-        if (const std::uintptr_t actor = sdk::actor::actor_of(player, target->identifier); actor != 0) {
+        if (const std::uintptr_t actor = sdk::actor::actor_of(sdk::as_actor(local_player_ref), target->identifier).address(); actor != 0) {
             sdk::actor::attack(player, actor, center);
             sdk::actor::swing(player);
             state.next_attack = now +

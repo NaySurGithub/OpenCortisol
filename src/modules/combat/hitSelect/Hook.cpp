@@ -153,7 +153,7 @@ void tick_pause(const HitSelect& select, std::uintptr_t player) {
         pause_active = false;
         return;
     }
-    if (on_ground(player) && hurt_time(sdk::actor::actor_of(player, target)) > kRecoveringHurtTime) {
+    if (on_ground(player) && hurt_time(sdk::actor::actor_of(sdk::Actor::from_address(player), target).address()) > kRecoveringHurtTime) {
         if (!select.should_trigger()) {
             state.cooldown = kCooldownTicks;
         }
@@ -163,7 +163,8 @@ void tick_pause(const HitSelect& select, std::uintptr_t player) {
     pause_active = false;
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     HitSelect* select = module();
     if (select == nullptr || player == 0) {
         pause_active = false;
@@ -238,7 +239,7 @@ bool allow_active(const HitSelect& select, std::uintptr_t player, std::uintptr_t
 
 bool on_attack(std::uintptr_t, std::uintptr_t target) {
     const HitSelect* select = module();
-    const std::uintptr_t player = sdk::actor::local_player();
+    const std::uintptr_t player = sdk::actor::local_player().address();
     if (select == nullptr || player == 0) {
         return true;
     }

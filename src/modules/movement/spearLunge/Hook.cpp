@@ -67,7 +67,8 @@ void finish(std::uintptr_t player, bool restore) {
     state.physical_down = physical;
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     if (player != state.player) {
         finish(0, false);
         state = {};
@@ -141,7 +142,7 @@ void on_turn(std::uintptr_t player, float*) {
 }
 
 void install() { local_player::listen_turn(on_turn); }
-void remove() { finish(sdk::actor::local_player(), true); }
+void remove() { finish(sdk::actor::local_player().address(), true); }
 
 const Registration registration{install, nullptr, remove};
 

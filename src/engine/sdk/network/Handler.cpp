@@ -13,7 +13,7 @@ namespace {
 std::atomic<std::uintptr_t> callback{0};
 std::atomic<std::uintptr_t> source{0};
 // a handler seen in a previous world is gone; the player it was captured with tells them apart
-std::atomic<std::uintptr_t> owner{0};
+std::atomic<LocalPlayer> owner;
 
 }
 
@@ -30,8 +30,8 @@ void forget_client_handler() {
 
 ClientHandler client_handler() {
     const std::uintptr_t handler = callback.load(std::memory_order_acquire);
-    const std::uintptr_t player = actor::local_player();
-    if (handler == 0 || player == 0 || owner.load(std::memory_order_relaxed) != player) {
+    const auto player = actor::local_player();
+    if (handler == 0 || !player || owner.load(std::memory_order_relaxed) != player) {
         return {};
     }
     return {handler, source.load(std::memory_order_relaxed)};

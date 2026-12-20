@@ -91,7 +91,7 @@ std::unordered_map<std::uint32_t, Item> scan(std::uintptr_t player, const ItemES
     const std::size_t count = sdk::entity::each_with(player, kItemActor, kStateVector, kStateVectorSize, found);
     for (std::size_t index = 0; index < count; ++index) {
         float state[6]{};
-        const std::uintptr_t actor = sdk::actor::actor_of(player, found[index].identifier);
+        const std::uintptr_t actor = sdk::actor::actor_of(sdk::Actor::from_address(player), found[index].identifier).address();
         if (actor == 0 || !sdk::entity::read_floats(found[index].component, state, 6) || !std::isfinite(state[0])) {
             continue;
         }
@@ -272,7 +272,8 @@ std::vector<ItemESP::Shown> collect(const ItemESP& esp, std::uintptr_t player) {
     return shown;
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     ItemESP* esp = module();
     if (esp == nullptr || player == 0) {
         groups.clear();

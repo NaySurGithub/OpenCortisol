@@ -388,7 +388,7 @@ struct Motion {
 
 Motion target_motion(std::uintptr_t player, std::uint32_t identifier) {
     Motion motion;
-    const std::uintptr_t actor = sdk::actor::actor_of(player, identifier);
+    const std::uintptr_t actor = sdk::actor::actor_of(sdk::Actor::from_address(player), identifier).address();
     float delta[3]{};
     if (actor != 0 &&
         sdk::entity::read_floats(sdk::entity::find_component(actor, kStateVector, kStateVectorSize) + kDelta, delta,
@@ -759,7 +759,7 @@ std::uint32_t hit_target(const AutoMace& mace, std::uintptr_t player, const sdk:
 // ---- attacks ----
 
 void attack_target(std::uintptr_t player, std::uint32_t target) {
-    const std::uintptr_t actor = sdk::actor::actor_of(player, target);
+    const std::uintptr_t actor = sdk::actor::actor_of(sdk::Actor::from_address(player), target).address();
     float position[3]{};
     if (actor == 0 ||
         !sdk::entity::read_floats(sdk::entity::find_component(actor, kStateVector, kStateVectorSize), position, 3)) {
@@ -1308,7 +1308,8 @@ void reset(std::uintptr_t player) {
     state = State{};
 }
 
-void on_turn(std::uintptr_t player, float* delta) {
+void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
+    const auto player = local_player_ref.address();
     const AutoMace* mace = module();
     std::lock_guard lock(state_mutex);
     if (mace == nullptr || player == 0) {
@@ -1324,7 +1325,7 @@ void on_turn(std::uintptr_t player, float* delta) {
     }
     state.physical_was_down = physical;
     sdk::actor::View view;
-    if (!sdk::actor::read_view(player, view)) {
+    if (!sdk::actor::read_view(sdk::as_actor(local_player_ref), view)) {
         return;
     }
     const auto now = Clock::now();
@@ -1338,7 +1339,7 @@ void on_turn(std::uintptr_t player, float* delta) {
 // a click about to land (the player's or another module's): the mace takes it instead
 bool on_attack(std::uintptr_t, std::uintptr_t target) {
     const AutoMace* mace = module();
-    const std::uintptr_t player = sdk::actor::local_player();
+    const std::uintptr_t player = sdk::actor::local_player().address();
     if (mace == nullptr || player == 0) {
         return true;
     }
@@ -1364,7 +1365,7 @@ void install() {
 
 void remove() {
     std::lock_guard lock(state_mutex);
-    reset(sdk::actor::local_player());
+    reset(sdk::actor::local_player().address());
 }
 
 }

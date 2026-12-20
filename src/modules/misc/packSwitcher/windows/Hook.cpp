@@ -74,7 +74,7 @@ std::uintptr_t on_move(std::uintptr_t handler, std::uintptr_t event) {
     std::uint8_t screen = 0;
     std::uintptr_t collection = 0;
     std::uintptr_t range[2]{};
-    if (!enabled() || queue_apply == nullptr || sdk::actor::local_player() == 0 ||
+    if (!enabled() || queue_apply == nullptr || !sdk::actor::local_player() ||
         !sdk::entity::read_bytes(handler + 8, &controller, sizeof(controller)) || controller == 0 ||
         !sdk::entity::read_bytes(controller + kControllerScreen, &screen, 1) || screen != kGlobalScreen ||
         !sdk::entity::read_bytes(controller + kActivePacks, &collection, sizeof(collection)) || collection == 0 ||
@@ -103,7 +103,7 @@ std::uintptr_t on_move(std::uintptr_t handler, std::uintptr_t event) {
 }
 
 std::uintptr_t on_apply(std::uintptr_t command, std::uintptr_t client) {
-    applying = enabled() && sdk::actor::local_player() != 0;
+    applying = enabled() && sdk::actor::local_player();
     const auto result = apply_hook.call<std::uintptr_t>(command, client);
     applying = false;
     return result;
@@ -121,8 +121,8 @@ void restack(Registers& registers) {
 // block atlas, and chunks meshed before it keep the old uvs and draw missing textures until they rebuild, so they all do
 std::uintptr_t on_reload(std::uintptr_t listener, std::uintptr_t manager) {
     const auto result = reload_hook.call<std::uintptr_t>(listener, manager);
-    const std::uintptr_t client = sdk::actor::local_client();
-    if (applying && client != 0 && sdk::actor::local_player() != 0) {
+    const std::uintptr_t client = sdk::actor::local_client().address();
+    if (applying && client != 0 && sdk::actor::local_player()) {
         if (auto* reupload = memory::resolve<void>(offsets::ResourcePacks::ReuploadSkins)) {
             using Reupload = void (*)(std::uintptr_t);
             reinterpret_cast<Reupload>(reupload)(client);

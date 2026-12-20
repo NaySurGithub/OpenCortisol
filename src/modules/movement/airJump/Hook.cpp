@@ -26,12 +26,13 @@ constexpr float kJumpBoostPerLevel = 0.1F;
 bool jump_was_held = false;
 
 // every press of jump off the ground is a fresh vanilla jump: the vertical motion is set like the ground jump sets it
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     auto* air_jump = client::feature::Manager::instance().find<AirJump>();
     const bool held = platform::input::held(Action::jump);
     const bool pressed = held && !jump_was_held;
     jump_was_held = held;
-    if (air_jump == nullptr || !air_jump->is_enabled() || player == 0 || !pressed || rendering::is_menu_visible() ||
+    if (air_jump == nullptr || !air_jump->is_enabled() || !local_player_ref || !pressed || rendering::is_menu_visible() ||
         !rendering::is_game_cursor_locked() || sdk::entity::has_component(player, kOnGround)) {
         return;
     }

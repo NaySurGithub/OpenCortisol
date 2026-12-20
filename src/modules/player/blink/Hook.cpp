@@ -69,7 +69,7 @@ Blink* module() {
 
 bool active() {
     const Blink* blink = module();
-    return blink != nullptr && blink->is_enabled() && sdk::actor::local_player() != 0;
+    return blink != nullptr && blink->is_enabled() && sdk::actor::local_player();
 }
 
 bool feet(std::uintptr_t player, std::array<float, 3>& out, float& yaw, float* height = nullptr) {
@@ -127,7 +127,7 @@ void flush() {
 
 bool on_send(const packet_send::Outgoing& packet) {
     std::lock_guard lock(held_mutex);
-    const std::uintptr_t player = sdk::actor::local_player();
+    const std::uintptr_t player = sdk::actor::local_player().address();
     // a different world: what was held belonged to a connection that's gone
     if (player != held_player) {
         held.clear();
@@ -157,9 +157,10 @@ bool on_send(const packet_send::Outgoing& packet) {
 }
 
 // The fake is a local actor. Keep its lifetime on the client thread, outside packet serialization.
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     Blink* blink = module();
-    if (player == 0 || blink == nullptr || !blink->is_enabled() || !blink->spawn_fake()) {
+    if (!local_player_ref || blink == nullptr || !blink->is_enabled() || !blink->spawn_fake()) {
         if (blink != nullptr && fake.player != 0) {
             blink->clear_local_fake();
         }
@@ -181,9 +182,9 @@ void on_turn(std::uintptr_t player, float*) {
     }
     if (fake.pending && now >= fake.retry_at) {
         const auto& pose = *fake.pending;
-        const std::string name = sdk::actor::name_tag(player);
-        if (sdk::world::world_kind(player) == sdk::world::WorldKind::local) {
-            const auto entries = sdk::world::player_list(player, true);
+        const std::string name = sdk::actor::name_tag(sdk::as_actor(local_player_ref));
+        if (sdk::world::world_kind(local_player_ref) == sdk::world::WorldKind::local) {
+            const auto entries = sdk::world::player_list(local_player_ref, true);
             std::shared_ptr<const sdk::world::PlayerSkin> skin;
             for (const auto& entry : entries) {
                 if (entry.name == name || entries.size() == 1) {
@@ -193,7 +194,7 @@ void on_turn(std::uintptr_t player, float*) {
             }
             const float height = std::isfinite(pose.height) && pose.height > 0.0F && pose.height < 3.0F
                 ? pose.height : 1.8F;
-            blink->show_local_fake(player, pose.position, height, pose.pitch, pose.yaw, std::move(skin));
+            blink->show_local_fake(local_player_ref, pose.position, height, pose.pitch, pose.yaw, std::move(skin));
             fake.pending.reset();
         } else if (sdk::network::spawn_fake_player(name, pose.position, pose.pitch, pose.yaw)) {
             blink->clear_local_fake();
@@ -209,7 +210,7 @@ void on_tick(std::uintptr_t) {
     if (!local_player::on_game_thread()) {
         return;
     }
-    const std::uintptr_t player = sdk::actor::local_player();
+    const std::uintptr_t player = sdk::actor::local_player().address();
     const Blink* blink = module();
     std::lock_guard lock(held_mutex);
     if (player != 0 && player == held_player && !held.empty() && blink != nullptr && blink->breadcrumbs()) {

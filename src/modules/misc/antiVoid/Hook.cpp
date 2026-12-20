@@ -66,7 +66,7 @@ bool blocked(std::uintptr_t player) {
 
 // each tick: over the void and fallen far enough, wait one tick, then put the player back where the fall started
 void on_tick(std::uintptr_t) {
-    const std::uintptr_t player = sdk::actor::local_player();
+    const std::uintptr_t player = sdk::actor::local_player().address();
     const std::uintptr_t vector = sdk::entity::find_component(player, kStateVector, kStateVectorSize);
     const std::uintptr_t shape = sdk::entity::find_component(player, kShape, kShapeSize);
     float state[9]{};

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine/sdk/NativeRef.hpp"
+
 #include <imgui.h>
 
 #include <array>
@@ -15,13 +17,13 @@ void update();
 void capture();
 
 struct CameraEye {
-    std::uintptr_t player = 0;
+    engine::sdk::LocalPlayer player;
     std::uintptr_t registry = 0;
     std::array<float, 3> position{};
 };
 
 // The newest native frame for game-thread world queries.
-[[nodiscard]] std::optional<CameraEye> latest_camera_eye(std::uintptr_t player);
+[[nodiscard]] std::optional<CameraEye> latest_camera_eye(engine::sdk::LocalPlayer player);
 // The native eye used by the overlay's current projection after update().
 [[nodiscard]] std::optional<CameraEye> rendered_camera_eye();
 

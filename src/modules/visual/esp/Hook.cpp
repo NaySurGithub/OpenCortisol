@@ -322,7 +322,7 @@ std::vector<ESP::Shown> collect(const ESP& esp, std::uintptr_t player, const flo
             if (targeting::is_bot(player, target, local_position))
                 continue;
         }
-        const std::string tag = sdk::actor::name_tag(sdk::actor::actor_of(player, identifier));
+        const std::string tag = sdk::actor::name_tag(sdk::actor::actor_of(sdk::Actor::from_address(player), identifier));
         const auto friend_entry = client::friends::find_friend(tag);
         entry.friend_ = friend_entry.has_value();
         entry.name = friend_entry ? client::friends::shown_name(*friend_entry) : plain_name(tag);
@@ -360,7 +360,8 @@ std::vector<ESP::Shown> collect(const ESP& esp, std::uintptr_t player, const flo
     return shown;
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     ESP* esp = module();
     if (esp == nullptr || player == 0) {
         if (published) {
@@ -384,7 +385,7 @@ void on_turn(std::uintptr_t player, float*) {
         shapes.clear();
     }
     scanned_cells.clear();
-    const auto eye = esp->bones() ? rendering::world::latest_camera_eye(player) : std::nullopt;
+    const auto eye = esp->bones() ? rendering::world::latest_camera_eye(local_player_ref) : std::nullopt;
     const sdk::world::BlockReader reader(eye ? player : 0);
     scan_reader = eye ? &reader : nullptr;
     esp->publish(collect(*esp, player, eye ? eye->position.data() : nullptr), eye);

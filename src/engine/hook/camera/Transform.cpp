@@ -43,14 +43,14 @@ bool read(std::uintptr_t registry, Transform& camera) {
 // DebugCameraSystem ticks right after the frame's camera transforms are built
 void on_tick(std::uintptr_t system, std::uintptr_t second, std::uintptr_t third, std::uintptr_t fourth) {
     tick_hook.call<void>(system, second, third, fourth);
-    if (sdk::actor::local_player() == 0)
+    if (!sdk::actor::local_player())
         return;
     std::uintptr_t registry = 0;
     Transform camera;
     if (system == 0 ||
         !sdk::entity::read_bytes(system + layout::DebugCamera::SystemRegistry, &registry, sizeof(registry)) ||
         !read(registry, camera)) {
-        if (!read(sdk::entity::registry_of(sdk::actor::local_player()), camera))
+        if (!read(sdk::entity::registry_of(sdk::actor::local_player().address()), camera))
             return;
     }
     for (auto& listener : listeners) {

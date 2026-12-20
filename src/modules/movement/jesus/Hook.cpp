@@ -31,12 +31,13 @@ bool liquid(std::uintptr_t player, double x, double y, double z, bool lava) {
 }
 
 // motion is rebuilt every tick, so it's pinned every turn update like Fly does
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     const auto* jesus = client::feature::Manager::instance().enabled<Jesus>();
-    if (jesus == nullptr || player == 0 || platform::input::held(platform::input::Action::sneak))
+    if (jesus == nullptr || !local_player_ref || platform::input::held(platform::input::Action::sneak))
         return;
     sdk::actor::View view;
-    if (!sdk::actor::read_view(player, view))
+    if (!sdk::actor::read_view(sdk::as_actor(local_player_ref), view))
         return;
     const bool lava = jesus->lava();
     const double feet = view.low[1];

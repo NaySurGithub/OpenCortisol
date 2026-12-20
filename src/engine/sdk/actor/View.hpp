@@ -1,6 +1,6 @@
 #pragma once
 
-#include <cstdint>
+#include "engine/sdk/NativeRef.hpp"
 
 namespace cortisol::engine::sdk::actor {
 
@@ -9,7 +9,7 @@ inline constexpr double kEyeHeight = 1.62;
 
 // one read of an actor's movement state: position, box, motion, rotation, ground and sneak
 struct View {
-    std::uintptr_t actor = 0;
+    Actor actor;
     double x = 0.0;
     // feet, the bottom of the box
     double y = 0.0;
@@ -24,6 +24,6 @@ struct View {
     bool sneaking = false;
 };
 
-[[nodiscard]] bool read_view(std::uintptr_t actor, View& out);
+[[nodiscard]] bool read_view(Actor actor, View& out);
 
 }

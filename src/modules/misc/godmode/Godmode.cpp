@@ -12,8 +12,8 @@ Godmode::Godmode() : Base("misc.godmode", "Godmode", Category::misc) {
 
 // only listed while a singleplayer world is open: the damage it cancels is dealt by the integrated server
 bool Godmode::available() const {
-    const std::uintptr_t player = engine::sdk::actor::local_player();
-    return player != 0 && engine::sdk::world::world_kind(player) == engine::sdk::world::WorldKind::local;
+    const auto player = engine::sdk::actor::local_player();
+    return player && engine::sdk::world::world_kind(player) == engine::sdk::world::WorldKind::local;
 }
 
 const Registration<Godmode> registration;

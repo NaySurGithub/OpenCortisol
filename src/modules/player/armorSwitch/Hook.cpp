@@ -134,7 +134,8 @@ void on_screen(void* controller) {
 }
 
 // a one-shot: enabling it opens the inventory, swaps the sets, closes and switches itself off
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     ArmorSwitch* armor_switch = module();
     std::lock_guard lock(state_mutex);
     if (armor_switch == nullptr || player == 0) {

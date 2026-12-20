@@ -117,7 +117,7 @@ std::vector<Candidate> find_targets(const Killaura& aura, std::uintptr_t player,
 }
 
 bool attack(std::uintptr_t player, const Candidate& candidate) {
-    return sdk::actor::attack(player, sdk::actor::actor_of(player, candidate.target.identifier),
+    return sdk::actor::attack(player, sdk::actor::actor_of(sdk::Actor::from_address(player), candidate.target.identifier).address(),
                               candidate.target.position);
 }
 
@@ -149,7 +149,8 @@ bool dead(std::uintptr_t player) {
     return sdk::entity::has_component(player, kIsDead);
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     auto* aura = client::feature::Manager::instance().find<Killaura>();
     if (aura == nullptr || !aura->is_enabled() || player == 0) {
         was_dead = false;

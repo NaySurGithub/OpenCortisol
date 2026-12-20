@@ -49,7 +49,7 @@ bool is_air(std::uintptr_t block) {
 
 void on_write(std::uintptr_t) {
     auto* fly = client::feature::Manager::instance().find<Fly>();
-    const std::uintptr_t player = sdk::actor::local_player();
+    const std::uintptr_t player = sdk::actor::local_player().address();
     // a different player means a different world: the old blocks are gone with it
     if (player != placed_player) {
         placed.clear();
@@ -65,7 +65,7 @@ void on_write(std::uintptr_t) {
     }
     if (!warned) {
         warned = true;
-        if (sdk::world::world_kind(player) == sdk::world::WorldKind::server) {
+        if (sdk::world::world_kind(sdk::LocalPlayer::from_address(player)) == sdk::world::WorldKind::server) {
             rendering::ui::notification::push(rendering::ui::notification::Kind::warning, "Fly",
                                               "BDS mode only works on BDS servers", 3.0F);
         }

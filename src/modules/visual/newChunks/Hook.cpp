@@ -123,7 +123,7 @@ bool on_receive(int id, std::uintptr_t packet) {
 // notes when each chunk around the player first becomes readable, which is when the server's copy landed
 void scan_arrivals(std::uintptr_t player, Clock::time_point now) {
     sdk::actor::View view;
-    if (!sdk::actor::read_view(player, view))
+    if (!sdk::actor::read_view(sdk::Actor::from_address(player), view))
         return;
     const int center_x = static_cast<int>(std::floor(view.x)) >> 4;
     const int center_z = static_cast<int>(std::floor(view.z)) >> 4;
@@ -138,7 +138,8 @@ void scan_arrivals(std::uintptr_t player, Clock::time_point now) {
     }
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     auto* shown = module();
     if (player != last_player) {
         last_player = player;

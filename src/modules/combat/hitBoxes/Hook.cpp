@@ -49,7 +49,8 @@ void resize(std::uintptr_t local, float expansion) {
     }
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     auto* hitboxes = client::feature::Manager::instance().find<HitBoxes>();
     const float expansion = hitboxes == nullptr ? 0.0F : hitboxes->expansion();
     if (expansion == 0.0F && applied == 0.0F) {

@@ -67,7 +67,7 @@ bool find_support(const sdk::actor::View& player, int x, int y, int z, Support& 
         return left.dx * motion_x + left.dz * motion_z < right.dx * motion_x + right.dz * motion_z;
     });
     for (const Neighbor& neighbor : neighbors) {
-        if (!air(player.actor, x + neighbor.dx, y + neighbor.dy, z + neighbor.dz)) {
+        if (!air(player.actor.address(), x + neighbor.dx, y + neighbor.dy, z + neighbor.dz)) {
             out = {x + neighbor.dx, y + neighbor.dy, z + neighbor.dz, neighbor.face};
             return true;
         }
@@ -79,12 +79,12 @@ bool placement_target(const sdk::actor::View& player, Support& support) {
     const int y = static_cast<int>(placement_y(player));
     const int x = static_cast<int>(std::floor(player.x));
     const int z = static_cast<int>(std::floor(player.z));
-    if (air(player.actor, x, y, z)) {
+    if (air(player.actor.address(), x, y, z)) {
         return find_support(player, x, y, z, support);
     }
     const int ahead_x = static_cast<int>(std::floor(player.x + player.motion[0] * kLookahead));
     const int ahead_z = static_cast<int>(std::floor(player.z + player.motion[2] * kLookahead));
-    if ((ahead_x != x || ahead_z != z) && air(player.actor, ahead_x, y, ahead_z)) {
+    if ((ahead_x != x || ahead_z != z) && air(player.actor.address(), ahead_x, y, ahead_z)) {
         return find_support(player, ahead_x, y, ahead_z, support);
     }
     return false;
@@ -128,12 +128,12 @@ bool aim_at(const sdk::actor::View& player, const Support& support, float& yaw, 
 }
 
 void ensure_block(const Scaffold& scaffold, const sdk::actor::View& player) {
-    if (valid_block(scaffold, player.actor, sdk::actor::selected_slot(player.actor)) || !scaffold.auto_switch()) {
+    if (valid_block(scaffold, player.actor.address(), sdk::actor::selected_slot(player.actor.address())) || !scaffold.auto_switch()) {
         return;
     }
-    const int slot = find_block_slot(scaffold, player.actor);
+    const int slot = find_block_slot(scaffold, player.actor.address());
     if (slot != -1) {
-        select_slot(player.actor, slot);
+        select_slot(player.actor.address(), slot);
     }
 }
 
@@ -165,7 +165,7 @@ void blatant_frame(const sdk::actor::View& player) {
     state.pitch += static_cast<float>(std::clamp<double>(desired_pitch - state.pitch, -kHeadStep, kHeadStep));
     head_yaw = state.smoothed;
     head_pitch = state.pitch;
-    head_actor = player.actor;
+    head_actor = player.actor.address();
 }
 
 bool head_override(std::uintptr_t& actor, float& yaw, float& pitch) {
@@ -183,7 +183,7 @@ void blatant_reset() {
 void blatant_tick(const Scaffold& scaffold, const sdk::actor::View& player) {
     ensure_block(scaffold, player);
     Support support;
-    state.looking = valid_block(scaffold, player.actor, sdk::actor::selected_slot(player.actor));
+    state.looking = valid_block(scaffold, player.actor.address(), sdk::actor::selected_slot(player.actor.address()));
     if (!state.looking) {
         state.has_target = false;
         state.smoothed_valid = false;
@@ -207,7 +207,7 @@ void blatant_tick(const Scaffold& scaffold, const sdk::actor::View& player) {
         std::abs(pitch - state.pitch) > kAimTolerance) {
         return;
     }
-    if (build_block(player.actor, support.x, support.y, support.z, support.face)) {
+    if (build_block(player.actor.address(), support.x, support.y, support.z, support.face)) {
         state.placed = true;
         state.last = support;
         state.retry.reset();

@@ -27,25 +27,25 @@ bool read(std::uintptr_t address, T& value) {
 
 }
 
-std::uintptr_t actor_of(std::uintptr_t any_actor, std::uint32_t identifier) {
+Actor actor_of(Actor any_actor, std::uint32_t identifier) {
     std::uintptr_t actor = 0;
     std::uintptr_t registry = 0;
     std::uintptr_t own_registry = 0;
     std::uint32_t own_identifier = 0;
-    const std::uintptr_t owner = entity::find_component(any_actor, identifier, kActorOwner, kActorOwnerSize);
-    if (owner == 0 || !read(owner, actor) || actor == 0 || !read(any_actor + kContextRegistry, registry) ||
+    const std::uintptr_t owner = entity::find_component(any_actor.address(), identifier, kActorOwner, kActorOwnerSize);
+    if (owner == 0 || !read(owner, actor) || actor == 0 || !read(any_actor.address() + kContextRegistry, registry) ||
         !read(actor + kContextRegistry, own_registry) || !read(actor + kContextIdentifier, own_identifier) ||
         own_registry != registry || own_identifier != identifier) {
-        return 0;
+        return {};
     }
-    return actor;
+    return Actor::from_address(actor);
 }
 
-std::string name_tag(std::uintptr_t actor) {
+std::string name_tag(Actor actor) {
     std::uintptr_t data = 0;
     std::uintptr_t items = 0;
     std::uintptr_t item = 0;
-    if (actor == 0 || !read(actor + kSynchedData, data) || !read(data, items) || !read(items + kNameItem, item) ||
+    if (!actor || !read(actor.address() + kSynchedData, data) || !read(data, items) || !read(items + kNameItem, item) ||
         item == 0) {
         return {};
     }

@@ -219,7 +219,8 @@ void start(std::uintptr_t player, int bind) {
     }
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     if (const auto bind = client::macros::take_trigger()) {
         start(player, *bind);
     }

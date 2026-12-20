@@ -31,7 +31,8 @@ constexpr float kHitboxBorder = 0.1F;
 
 Clock::time_point published_at{};
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     float live[2]{};
     if (player != 0 &&
         sdk::entity::read_floats(sdk::entity::find_component(player, kActorRotation, kActorRotationSize), live, 2)) {
@@ -103,7 +104,7 @@ bool intercept(const double origin[3], const double direction[3], const float lo
 
 void on_attack(std::uintptr_t, std::uintptr_t target) {
     auto* display = client::feature::Manager::instance().find<client::feature::impl::overlay::ReachDisplay>();
-    const std::uintptr_t player = sdk::actor::local_player();
+    const std::uintptr_t player = sdk::actor::local_player().address();
     if (display == nullptr || !display->is_enabled() || target == 0 || player == 0) {
         return;
     }

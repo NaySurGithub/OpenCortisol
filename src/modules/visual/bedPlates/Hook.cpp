@@ -105,7 +105,8 @@ BedPlates::Plate count(std::uintptr_t player, const sdk::world::BedHalf& bed, in
     return plate;
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     auto* plates = client::feature::Manager::instance().find<BedPlates>();
     if (plates == nullptr || !plates->is_enabled()) {
         return;

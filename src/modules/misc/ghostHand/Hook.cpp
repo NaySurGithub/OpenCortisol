@@ -95,7 +95,7 @@ void on_build(Registers& registers) {
     if (client::feature::Manager::instance().enabled<GhostHand>() == nullptr ||
         !platform::input::held(platform::input::Action::use) || !local_player::on_game_thread())
         return;
-    const std::uintptr_t player = sdk::actor::local_player();
+    const std::uintptr_t player = sdk::actor::local_player().address();
     std::int32_t clicked[3]{};
     if (player == 0 || !sdk::entity::read_bytes(registers.arg(1), clicked, sizeof(clicked)) ||
         container(sdk::world::bare_block_name(sdk::world::block_at(player, clicked[0], clicked[1], clicked[2]))))

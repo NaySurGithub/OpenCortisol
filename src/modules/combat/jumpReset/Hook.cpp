@@ -125,8 +125,7 @@ void tick(const JumpReset& jump_reset, std::uintptr_t actor) {
     const std::uint32_t knockbacks = sdk::actor::local_knockbacks();
     if (knockbacks != state.seen) {
         state.seen = knockbacks;
-        float motion[3]{};
-        sdk::actor::last_local_motion(motion);
+        const auto motion = sdk::actor::last_local_motion();
         const bool unsuitable = (motion[0] == 0.0F && motion[2] == 0.0F) || motion[1] < 0.0F;
         if (!unsuitable && should_reduce(jump_reset, actor)) {
             state.expected[0] = motion[0];
@@ -162,7 +161,8 @@ void tick(const JumpReset& jump_reset, std::uintptr_t actor) {
     }
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     auto* jump_reset = client::feature::Manager::instance().find<JumpReset>();
     if (jump_reset == nullptr || !jump_reset->is_enabled()) {
         if (state.jumping) {

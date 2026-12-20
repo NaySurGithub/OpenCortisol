@@ -135,7 +135,7 @@ void on_attack(std::uintptr_t, std::uintptr_t target) {
     (void)sdk::entity::read_bytes(sdk::entity::find_component(target, kRuntimeId, sizeof(victim.runtime_id)),
                                   &victim.runtime_id, sizeof(victim.runtime_id));
     victim.player = sdk::entity::has_component(target, kPlayer);
-    victim.name = clean_name(sdk::actor::name_tag(target));
+    victim.name = clean_name(sdk::actor::name_tag(sdk::Actor::from_address(target)));
     victim.hit_at = Clock::now();
     std::lock_guard lock(state_mutex);
     if (recently_killed(victim.identifier)) {
@@ -186,7 +186,8 @@ bool on_receive(int id, std::uintptr_t packet) {
 }
 
 // a victim the client itself already sees dead (some servers never send the death event), and the queued messages
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     const KillSay* kill_say = module();
     std::lock_guard lock(state_mutex);
     if (kill_say == nullptr || player == 0) {
@@ -205,7 +206,7 @@ void on_turn(std::uintptr_t player, float*) {
             if (targets[index].player) {
                 players.emplace_back(
                     targets[index].identifier,
-                    clean_name(sdk::actor::name_tag(sdk::actor::actor_of(player, targets[index].identifier))));
+                    clean_name(sdk::actor::name_tag(sdk::actor::actor_of(sdk::as_actor(local_player_ref), targets[index].identifier))));
             }
         }
     }
@@ -225,7 +226,7 @@ void on_turn(std::uintptr_t player, float*) {
             return true;
         }
         float position[3]{};
-        const std::uintptr_t actor = sdk::actor::actor_of(player, victim.identifier);
+        const std::uintptr_t actor = sdk::actor::actor_of(sdk::as_actor(local_player_ref), victim.identifier).address();
         if (actor == 0 ||
             !sdk::entity::read_floats(sdk::entity::find_component(actor, kStateVector, kStateVectorSize), position,
                                       3)) {

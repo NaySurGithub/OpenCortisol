@@ -48,7 +48,7 @@ Sent sent;
 
 void track(std::uintptr_t packet) {
     // a new world starts from scratch, the first packet there is no fall
-    if (const std::uintptr_t player = sdk::actor::local_player(); player != sent.player) {
+    if (const std::uintptr_t player = sdk::actor::local_player().address(); player != sent.player) {
         sent = {};
         sent.player = player;
     }
@@ -121,7 +121,7 @@ bool anti_cheat(std::uintptr_t player, std::uintptr_t packet) {
 // fall distance we track (what the ground flag did for the server); AntiCheat rewrites the auth input itself
 void on_write(std::uintptr_t packet) {
     auto* nofall = client::feature::Manager::instance().find<NoFall>();
-    const std::uintptr_t player = sdk::actor::local_player();
+    const std::uintptr_t player = sdk::actor::local_player().address();
     if (nofall == nullptr || !nofall->is_enabled() || player == 0) {
         active = false;
         track(packet);

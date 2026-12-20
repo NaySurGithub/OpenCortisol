@@ -90,7 +90,7 @@ void load() {
     current.use_alias = platform::config::get_bool("friends.use_alias", true);
     current.recolor_visuals = platform::config::get_bool("friends.recolor_visuals", true);
     current.color = platform::config::get_color("friends.color", Settings{}.color);
-    current.bind = static_cast<int>(platform::config::get_number("friends.bind", 0.0));
+    current.bind = platform::config::get_integer("friends.bind", 0);
     entries.clear();
     const std::string text = platform::config::get_string("friends.list", "");
     std::size_t start = 0;

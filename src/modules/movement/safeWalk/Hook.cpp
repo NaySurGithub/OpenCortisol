@@ -68,7 +68,7 @@ void release() {
 
 bool counter_step(std::uintptr_t actor, const float* motion) {
     sdk::actor::View view;
-    if (!sdk::actor::read_view(actor, view)) {
+    if (!sdk::actor::read_view(sdk::Actor::from_address(actor), view)) {
         return false;
     }
     const float yaw = view.yaw / logic::kDegreesPerRadian;
@@ -77,7 +77,8 @@ bool counter_step(std::uintptr_t actor, const float* motion) {
     return sdk::actor::set_move_direction(actor, left, forward);
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     auto* safe_walk = client::feature::Manager::instance().find<SafeWalk>();
     const std::uintptr_t actor = player;
     const std::uintptr_t state = sdk::actor::move_input_state(actor);

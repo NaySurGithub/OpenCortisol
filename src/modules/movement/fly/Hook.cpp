@@ -73,7 +73,8 @@ void hold_altitude(std::uintptr_t vector) {
 }
 
 // written every turn update like speed: the game rebuilds motion from input each tick
-void on_turn(std::uintptr_t actor, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto actor = local_player_ref.address();
     Fly* fly = motion_fly();
     if (fly == nullptr || actor == 0) {
         return;
@@ -107,7 +108,7 @@ void on_write(std::uintptr_t packet) {
     }
     // Screens can suspend turn updates while the world keeps ticking.
     if (local_player::on_game_thread() && menu_open()) {
-        if (const auto actor = sdk::actor::local_player())
+        if (const auto actor = sdk::actor::local_player().address())
             hold_altitude(sdk::entity::find_component(actor, kStateVector, kStateVectorSize));
     }
     std::uint64_t input = 0;

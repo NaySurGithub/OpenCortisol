@@ -64,7 +64,7 @@ double feet_distance(const Context& context, const Entity& entity) {
 }
 
 float health_of(std::uintptr_t player, std::uint32_t identifier) {
-    const auto health = sdk::actor::attribute(sdk::actor::actor_of(player, identifier), sdk::actor::Attribute::health);
+    const auto health = sdk::actor::attribute(sdk::actor::actor_of(sdk::Actor::from_address(player), identifier).address(), sdk::actor::Attribute::health);
     return health ? health->current : 20.0F;
 }
 
@@ -113,7 +113,7 @@ bool Auto::alive(const Context& context, std::optional<std::uint32_t> identifier
     if (entity == nullptr) {
         return false;
     }
-    const std::uintptr_t actor = sdk::actor::actor_of(context.player, *identifier);
+    const std::uintptr_t actor = sdk::actor::actor_of(sdk::Actor::from_address(context.player), *identifier).address();
     return actor != 0 && !sdk::entity::has_component(actor, kIsDead) && health_of(context.player, *identifier) > 0.0F;
 }
 

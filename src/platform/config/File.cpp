@@ -2,8 +2,10 @@
 #include "platform/config/Profile.hpp"
 
 #include <algorithm>
-#include <cstdio>
-#include <cstdlib>
+#include <cmath>
+#include <limits>
+#include <locale>
+#include <iomanip>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -44,9 +46,23 @@ void save_profile() {
         batch_dirty = true;
         return;
     }
-    std::ofstream file(profile_path(), std::ios::trunc);
+    const auto destination = profile_path();
+    auto temporary = destination;
+    temporary += ".tmp";
+    std::ofstream file(temporary, std::ios::trunc);
+    if (!file) {
+        return;
+    }
     for (const auto& [key, value] : profile()) {
         file << key << '=' << value << '\n';
+    }
+    file.close();
+    std::error_code error;
+    if (file) {
+        std::filesystem::rename(temporary, destination, error);
+    }
+    if (!file || error) {
+        std::filesystem::remove(temporary, error);
     }
 }
 
@@ -83,16 +99,34 @@ double get_number(std::string_view key, double fallback) {
         return fallback;
     }
 
-    char* end = nullptr;
-    const double result = std::strtod(value->c_str(), &end);
-    return end == value->c_str() ? fallback : result;
+    std::istringstream input(*value);
+    input.imbue(std::locale::classic());
+    double result = 0;
+    if (!(input >> result) || !std::isfinite(result)) {
+        return fallback;
+    }
+    input >> std::ws;
+    return input.eof() ? result : fallback;
+}
+
+int get_integer(std::string_view key, int fallback) {
+    const double value = get_number(key, fallback);
+    if (value < std::numeric_limits<int>::min() || value > std::numeric_limits<int>::max() ||
+        std::trunc(value) != value) {
+        return fallback;
+    }
+    return static_cast<int>(value);
 }
 
 void set_number(std::string_view key, double value) {
     std::lock_guard lock(profile_mutex);
-    char buffer[64]{};
-    std::snprintf(buffer, sizeof(buffer), "%.17g", value);
-    set_value(key, buffer);
+    if (!std::isfinite(value)) {
+        return;
+    }
+    std::ostringstream output;
+    output.imbue(std::locale::classic());
+    output << std::setprecision(std::numeric_limits<double>::max_digits10) << value;
+    set_value(key, output.str());
 }
 
 std::array<float, 4> get_color(std::string_view key, const std::array<float, 4>& fallback) {
@@ -104,19 +138,25 @@ std::array<float, 4> get_color(std::string_view key, const std::array<float, 4>&
 
     std::array<float, 4> result{};
     std::istringstream stream(*value);
+    stream.imbue(std::locale::classic());
     for (auto& channel : result) {
-        if (!(stream >> channel)) {
+        if (!(stream >> channel) || !std::isfinite(channel)) {
             return fallback;
         }
         channel = std::clamp(channel, 0.0F, 1.0F);
     }
-    return result;
+    stream >> std::ws;
+    return stream.eof() ? result : fallback;
 }
 
 void set_color(std::string_view key, const std::array<float, 4>& value) {
     std::lock_guard lock(profile_mutex);
     std::ostringstream stream;
+    stream.imbue(std::locale::classic());
     for (std::size_t index = 0; index < value.size(); ++index) {
+        if (!std::isfinite(value[index])) {
+            return;
+        }
         stream << (index == 0 ? "" : " ") << std::clamp(value[index], 0.0F, 1.0F);
     }
     set_value(key, stream.str());

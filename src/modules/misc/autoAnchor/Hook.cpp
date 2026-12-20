@@ -928,7 +928,8 @@ void stop(std::uintptr_t player) {
     state = State{};
 }
 
-void on_turn(std::uintptr_t player, float* delta) {
+void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
+    const auto player = local_player_ref.address();
     AutoAnchor* anchor = module();
     std::lock_guard lock(state_mutex);
     if (anchor == nullptr || player == 0) {
@@ -938,7 +939,7 @@ void on_turn(std::uintptr_t player, float* delta) {
         return;
     }
     sdk::actor::View view;
-    if (!sdk::actor::read_view(player, view)) {
+    if (!sdk::actor::read_view(sdk::as_actor(local_player_ref), view)) {
         return;
     }
     if (!state.running) {

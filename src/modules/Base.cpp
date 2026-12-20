@@ -9,7 +9,7 @@ namespace cortisol::client::feature {
 Base::Base(std::string id, std::string name, Category category)
     : id_(std::move(id)), name_(std::move(name)), category_(category) {
     enabled_ = platform::config::get_bool(id_ + ".enabled", false);
-    bind_ = static_cast<int>(platform::config::get_number(id_ + ".bind", 0.0));
+    bind_ = platform::config::get_integer(id_ + ".bind", 0);
     favorite_ = platform::config::get_bool(id_ + ".favorite", false);
 }
 
@@ -73,14 +73,14 @@ void Base::default_enabled(bool enabled) {
 
 void Base::default_bind(int key) {
     default_bind_ = key;
-    if (platform::config::get_number(id_ + ".bind", -1.0) < 0.0) {
+    if (platform::config::get_integer(id_ + ".bind", -1) < 0) {
         bind_ = key;
     }
 }
 
 void Base::reload(bool enabled_state) {
-    const double stored = platform::config::get_number(id_ + ".bind", -1.0);
-    bind_ = stored < 0.0 ? default_bind_ : static_cast<int>(stored);
+    const int stored = platform::config::get_integer(id_ + ".bind", -1);
+    bind_ = stored < 0 ? default_bind_ : stored;
     favorite_ = platform::config::get_bool(id_ + ".favorite", false);
     for (auto* setting : settings_) {
         setting->reload();

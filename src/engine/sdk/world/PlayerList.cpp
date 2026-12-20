@@ -3,6 +3,7 @@
 #include "engine/abi/Map.hpp"
 #include "engine/abi/String.hpp"
 #include "engine/sdk/Layout.hpp"
+#include "engine/sdk/actor/Local.hpp"
 #include "engine/sdk/entity/Lookup.hpp"
 
 #include <array>
@@ -102,11 +103,10 @@ bool read_face(std::uintptr_t pair, std::array<std::uint8_t, 8 * 8 * 4>& face,
 
 }
 
-std::vector<PlayerEntry> player_list(std::uintptr_t local_player, bool include_skins) {
-    std::uintptr_t level = 0;
+std::vector<PlayerEntry> player_list(LocalPlayer local_player, bool include_skins) {
+    const auto level = actor::level_of(local_player);
     std::uintptr_t manager = 0;
-    if (local_player == 0 || !entity::read_bytes(local_player + layout::Hit::PlayerLevel, &level, sizeof(level)) ||
-        level == 0 || !entity::read_bytes(level + layout::PlayerList::Manager, &manager, sizeof(manager)) ||
+    if (!level || !entity::read_bytes(level.address() + layout::PlayerList::Manager, &manager, sizeof(manager)) ||
         manager == 0) {
         return {};
     }

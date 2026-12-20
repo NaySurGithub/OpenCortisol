@@ -22,7 +22,8 @@ constexpr auto kInterval = std::chrono::milliseconds(50);
 Clock::time_point scanned_at{};
 
 // chunk maps belong to the game thread, so they're walked here once a tick and handed to the renderer
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     auto* esp = client::feature::Manager::instance().find<StorageESP>();
     if (esp == nullptr || !esp->is_enabled()) {
         return;

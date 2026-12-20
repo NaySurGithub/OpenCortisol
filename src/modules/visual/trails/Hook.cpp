@@ -7,6 +7,7 @@
 #include "engine/sdk/entity/Lookup.hpp"
 #include "engine/sdk/actor/NameTag.hpp"
 #include "engine/sdk/world/PlayerList.hpp"
+#include "engine/sdk/actor/Local.hpp"
 
 #include <algorithm>
 #include <array>
@@ -38,7 +39,7 @@ std::uintptr_t last_world = 0;
 Clock::time_point skins_at;
 std::vector<sdk::world::PlayerEntry> skins;
 
-std::shared_ptr<const sdk::world::PlayerSkin> skin_of(std::uintptr_t local, std::uint32_t identifier, bool self) {
+std::shared_ptr<const sdk::world::PlayerSkin> skin_of(sdk::Actor local, std::uint32_t identifier, bool self) {
     const auto actor = self ? local : sdk::actor::actor_of(local, identifier);
     const std::string tag = sdk::actor::name_tag(actor);
     for (const auto& entry : skins) {
@@ -59,10 +60,10 @@ std::shared_ptr<const sdk::world::PlayerSkin> skin_of(std::uintptr_t local, std:
     return self && skins.size() == 1 ? skins.front().skin : nullptr;
 }
 
-bool collect(std::uintptr_t local, std::uint32_t identifier, bool self, Trails::Shown& entry) {
+bool collect(sdk::Actor local, std::uint32_t identifier, bool self, Trails::Shown& entry) {
     float state[9]{};
-    if (!sdk::entity::read_floats(sdk::entity::find_component(local, identifier, kState, 36), state, 9) ||
-        !targeting::vanilla_box(local, identifier, entry.low, entry.high)) {
+    if (!sdk::entity::read_floats(sdk::entity::find_component(local.address(), identifier, kState, 36), state, 9) ||
+        !targeting::vanilla_box(local.address(), identifier, entry.low, entry.high)) {
         return false;
     }
     for (int axis = 0; axis < 3; ++axis) {
@@ -77,14 +78,14 @@ bool collect(std::uintptr_t local, std::uint32_t identifier, bool self, Trails::
     entry.identifier = identifier;
     entry.self = self;
     float rotation[2]{};
-    if (sdk::entity::read_floats(sdk::entity::find_component(local, identifier, kRotation, 16), rotation, 2)) {
+    if (sdk::entity::read_floats(sdk::entity::find_component(local.address(), identifier, kRotation, 16), rotation, 2)) {
         entry.pitch = rotation[0];
         entry.body_yaw = entry.head_yaw = rotation[1];
     }
     float yaw = 0.0F;
-    if (sdk::entity::read_floats(sdk::entity::find_component(local, identifier, kHead, 8), &yaw, 1))
+    if (sdk::entity::read_floats(sdk::entity::find_component(local.address(), identifier, kHead, 8), &yaw, 1))
         entry.head_yaw = yaw;
-    if (sdk::entity::read_floats(sdk::entity::find_component(local, identifier, kBody, 8), &yaw, 1))
+    if (sdk::entity::read_floats(sdk::entity::find_component(local.address(), identifier, kBody, 8), &yaw, 1))
         entry.body_yaw = yaw;
     if (!std::isfinite(entry.pitch) || !std::isfinite(entry.head_yaw) || !std::isfinite(entry.body_yaw))
         return false;
@@ -99,7 +100,8 @@ bool collect(std::uintptr_t local, std::uint32_t identifier, bool self, Trails::
     return true;
 }
 
-void on_turn(std::uintptr_t local, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto local = local_player_ref.address();
     auto* module = client::feature::Manager::instance().find<Trails>();
     if (module == nullptr || !module->is_enabled() || local == 0) {
         swings.clear();
@@ -111,14 +113,14 @@ void on_turn(std::uintptr_t local, float*) {
     if (now - scanned_at < kTick)
         return;
     scanned_at = now;
-    std::uintptr_t level = 0;
-    if (!sdk::entity::read_bytes(local + layout::Hit::PlayerLevel, &level, sizeof(level)) || level == 0) {
+    const auto level = sdk::actor::level_of(local_player_ref);
+    if (!level) {
         module->publish(0, {});
         swings.clear();
         last_world = 0;
         return;
     }
-    const auto world = level ^ local;
+    const auto world = level.address() ^ local;
     if (last_world != world) {
         swings.clear();
         skins.clear();
@@ -126,7 +128,7 @@ void on_turn(std::uintptr_t local, float*) {
     }
     last_world = world;
     if (now - skins_at >= std::chrono::milliseconds(500)) {
-        auto updated = sdk::world::player_list(local, true);
+        auto updated = sdk::world::player_list(local_player_ref, true);
         for (auto& entry : updated) {
             if (entry.skin == nullptr)
                 continue;
@@ -146,7 +148,7 @@ void on_turn(std::uintptr_t local, float*) {
         return;
     std::vector<Trails::Shown> shown;
     Trails::Shown own;
-    if (!collect(local, self, true, own))
+    if (!collect(sdk::as_actor(local_player_ref), self, true, own))
         return;
     if (module->show_self())
         shown.push_back(own);
@@ -165,7 +167,7 @@ void on_turn(std::uintptr_t local, float*) {
             if (distance > 4096.0F)
                 continue;
             Trails::Shown entry;
-            if (collect(local, target.identifier, false, entry))
+            if (collect(sdk::as_actor(local_player_ref), target.identifier, false, entry))
                 shown.push_back(entry);
         }
     }

@@ -110,7 +110,7 @@ void on_transform(camera_transform::Transform& camera) {
     auto& manager = client::feature::Manager::instance();
     const bool clip = manager.enabled<CameraClip>() != nullptr;
     const auto* roblox = manager.enabled<RobloxCamera>();
-    const std::uintptr_t player = sdk::actor::local_player();
+    const std::uintptr_t player = sdk::actor::local_player().address();
     if ((!clip && roblox == nullptr) || manager.enabled<Freecam>() != nullptr || player == 0 ||
         sdk::options::perspective() != kThirdPersonBehind) {
         camera_transform::set_clipping(false);
@@ -190,7 +190,8 @@ void on_transform(camera_transform::Transform& camera) {
 }
 
 // the wheel only belongs to the camera while playing in third person; the hotbar gets it back everywhere else
-void on_turn(std::uintptr_t player, float* delta) {
+void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
+    const auto player = local_player_ref.address();
     const auto now = Clock::now();
     const float elapsed = std::min(std::chrono::duration<float>(now - turned_at).count(), 0.1F);
     turned_at = now;
@@ -232,7 +233,7 @@ void on_turn(std::uintptr_t player, float* delta) {
     const float forward = axis(platform::input::Action::forward, platform::input::Action::back);
     const float right = axis(platform::input::Action::right, platform::input::Action::left);
     sdk::actor::View view;
-    if ((forward == 0.0F && right == 0.0F) || !sdk::actor::read_view(player, view)) {
+    if ((forward == 0.0F && right == 0.0F) || !sdk::actor::read_view(sdk::as_actor(local_player_ref), view)) {
         stop_steering();
         return;
     }

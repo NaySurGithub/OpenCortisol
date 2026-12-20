@@ -11,6 +11,7 @@ namespace cortisol::platform::config {
 void set_bool(std::string_view key, bool value);
 [[nodiscard]] double get_number(std::string_view key, double fallback);
 void set_number(std::string_view key, double value);
+[[nodiscard]] int get_integer(std::string_view key, int fallback);
 [[nodiscard]] std::array<float, 4> get_color(std::string_view key, const std::array<float, 4>& fallback);
 void set_color(std::string_view key, const std::array<float, 4>& value);
 [[nodiscard]] std::string get_string(std::string_view key, std::string_view fallback);

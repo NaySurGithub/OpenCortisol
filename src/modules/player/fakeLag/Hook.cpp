@@ -278,7 +278,7 @@ bool repel(FakeLag& fake_lag, const packet_send::Outgoing& packet) {
 
 bool on_send(const packet_send::Outgoing& packet) {
     std::lock_guard lock(queue_mutex);
-    const std::uintptr_t player = sdk::actor::local_player();
+    const std::uintptr_t player = sdk::actor::local_player().address();
     if (player != queued_player) {
         latency_queue.clear();
         repel_queue.clear();

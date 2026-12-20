@@ -190,7 +190,7 @@ std::vector<Tracers::Shown> collect(const Tracers& tracers, std::uintptr_t playe
             continue;
         }
         if (target.player) {
-            const std::string tag = sdk::actor::name_tag(sdk::actor::actor_of(player, target.identifier));
+            const std::string tag = sdk::actor::name_tag(sdk::actor::actor_of(sdk::Actor::from_address(player), target.identifier));
             const bool friend_ = client::friends::is_friend(tag);
             if (tracers.enemy_only() && (friend_ || targeting::is_teammate(player, target))) {
                 continue;
@@ -241,7 +241,8 @@ std::vector<Tracers::Shown> collect(const Tracers& tracers, std::uintptr_t playe
     return shown;
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     Tracers* tracers = module();
     if (tracers == nullptr || player == 0) {
         if (published) {

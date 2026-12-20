@@ -427,7 +427,7 @@ bool facing_target(World& world, const View& player) {
         point = hit.point;
     } else {
         logic::scaffold::Hit hit;
-        if (!logic::scaffold::game_hit(player.actor, hit) || !hit.block) {
+        if (!logic::scaffold::game_hit(player.actor.address(), hit) || !hit.block) {
             return false;
         }
         pos = {hit.x, hit.y, hit.z};
@@ -459,7 +459,7 @@ void finish(std::uintptr_t actor, BlockIn* block_in, bool keep_sneak) {
         logic::scaffold::select_slot(actor, state.previous_slot);
     }
     View player;
-    const bool readable = actor != 0 && sdk::actor::read_view(actor, player);
+    const bool readable = actor != 0 && sdk::actor::read_view(sdk::Actor::from_address(actor), player);
     clear_movement();
     if (readable) {
         logic::scaffold::tick_task(player);
@@ -578,7 +578,7 @@ double eye_height(const View& player) {
         }
     }
     float position[3]{};
-    if (!sdk::entity::read_floats(sdk::entity::find_component(player.actor, kStateVector, kStateVectorSize), position,
+    if (!sdk::entity::read_floats(sdk::entity::find_component(player.actor.address(), kStateVector, kStateVectorSize), position,
                                   3)) {
         return kEyeHeight;
     }
@@ -587,12 +587,12 @@ double eye_height(const View& player) {
 }
 
 void tick(BlockIn& block_in, const View& player) {
-    World world(player.actor, {player.x, player.y, player.z},
+    World world(player.actor.address(), {player.x, player.y, player.z},
                 {{player.low[0], player.low[1], player.low[2]}, {player.high[0], player.high[1], player.high[2]}},
-                eye_height(player), other_entities(player.actor));
+                eye_height(player), other_entities(player.actor.address()));
     logic::scaffold::tick_task(player);
-    if (state.block_slot == -1 || !usable_slot(block_in, player.actor, state.block_slot)) {
-        state.block_slot = best_block_slot(block_in, player.actor);
+    if (state.block_slot == -1 || !usable_slot(block_in, player.actor.address(), state.block_slot)) {
+        state.block_slot = best_block_slot(block_in, player.actor.address());
     }
     if (state.block_slot != -1 && state.nodes.empty()) {
         build_nodes(block_in, world, player);
@@ -600,22 +600,22 @@ void tick(BlockIn& block_in, const View& player) {
     if (state.block_slot == -1 || state.nodes.empty()) {
         notify(state.block_slot == -1 ? (state.nodes.empty() ? "No blocks in hotbar!" : "Ran out of blocks!")
                                       : "Could not block in!");
-        finish(player.actor, &block_in, block_in.keep_sneak());
+        finish(player.actor.address(), &block_in, block_in.keep_sneak());
         return;
     }
     const Pos enclosure = state.nodes.front().base;
     if (!world.space_clear(enclosure)) {
         notify("Entity in the way!");
-        finish(player.actor, &block_in, block_in.keep_sneak());
+        finish(player.actor.address(), &block_in, block_in.keep_sneak());
         return;
     }
-    logic::scaffold::select_slot(player.actor, state.block_slot);
+    logic::scaffold::select_slot(player.actor.address(), state.block_slot);
     const bool standing = world.inside_column(enclosure);
     if (!standing) {
         const double target_x = enclosure.x + 0.5;
         const double target_z = enclosure.z + 0.5;
         if (std::hypot(player.x - target_x, player.z - target_z) > 1.75) {
-            finish(player.actor, &block_in, block_in.keep_sneak());
+            finish(player.actor.address(), &block_in, block_in.keep_sneak());
             return;
         }
         if (!state.moving) {
@@ -650,7 +650,7 @@ void tick(BlockIn& block_in, const View& player) {
         } else if (without_paths > 0) {
             notify("No valid path found!");
         }
-        finish(player.actor, &block_in, block_in.keep_sneak());
+        finish(player.actor.address(), &block_in, block_in.keep_sneak());
         return;
     }
     const Pos placed = state.target->placed();
@@ -678,7 +678,7 @@ void tick(BlockIn& block_in, const View& player) {
     stop_rotating(false);
     if (state.click_timer.passed(block_in.place_delay())) {
         // a click the game turned down is tried again next tick instead of waiting out the delay
-        if (logic::scaffold::build_block(player.actor, state.target->support.x, state.target->support.y,
+        if (logic::scaffold::build_block(player.actor.address(), state.target->support.x, state.target->support.y,
                                          state.target->support.z,
                                          state.target->facing == kNoFacing ? kUp : state.target->facing)) {
             state.click_timer.reset();
@@ -694,7 +694,8 @@ float step_towards(float difference, float speed, float elapsed) {
     return std::clamp(difference, -eased, eased);
 }
 
-void on_turn(std::uintptr_t actor, float* delta) {
+void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
+    const auto actor = local_player_ref.address();
     BlockIn* block_in = module();
     if (block_in == nullptr || actor == 0) {
         if (state.active) {
@@ -704,7 +705,7 @@ void on_turn(std::uintptr_t actor, float* delta) {
         return;
     }
     View player;
-    if (!sdk::actor::read_view(actor, player)) {
+    if (!sdk::actor::read_view(sdk::as_actor(local_player_ref), player)) {
         return;
     }
     if (!state.active) {

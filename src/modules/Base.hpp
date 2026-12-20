@@ -19,14 +19,6 @@ public:
     Base(const Base&) = delete;
     Base& operator=(const Base&) = delete;
 
-    // identity without RTTI: Registration<T> stamps each feature with feature_type_tag<T>(), Manager::find matches on it
-    void set_type_tag(const void* tag) {
-        type_tag_ = tag;
-    }
-    [[nodiscard]] const void* type_tag() const {
-        return type_tag_;
-    }
-
     [[nodiscard]] std::string_view id() const;
     [[nodiscard]] std::string_view name() const;
     [[nodiscard]] Category category() const;
@@ -90,6 +82,17 @@ protected:
 
 private:
     friend class setting::Base;
+    friend class Manager;
+    template <typename T>
+    friend struct Registration;
+
+    // identity without RTTI: Registration<T> stamps each feature with feature_type_tag<T>(), Manager::find matches on it
+    void set_type_tag(const void* tag) {
+        type_tag_ = tag;
+    }
+    [[nodiscard]] const void* type_tag() const {
+        return type_tag_;
+    }
 
     void add_setting(setting::Base& setting);
 

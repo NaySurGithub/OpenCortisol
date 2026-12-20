@@ -187,7 +187,7 @@ int find_spear_slot(const HitSwap& swap, std::uintptr_t player, std::uintptr_t t
     if (!swap.spears() || swap.spear_chance() <= 0.0) return kNoSwap;
     sdk::actor::View own;
     sdk::actor::View victim;
-    if (!sdk::actor::read_view(player, own) || !sdk::actor::read_view(target, victim) ||
+    if (!sdk::actor::read_view(sdk::Actor::from_address(player), own) || !sdk::actor::read_view(sdk::Actor::from_address(target), victim) ||
         std::hypot(own.x - victim.x, own.y - victim.y, own.z - victim.z) > swap.spear_distance() ||
         std::uniform_real_distribution<double>(0.0, 100.0)(logic::random_engine()) >= swap.spear_chance()) {
         return kNoSwap;
@@ -210,7 +210,7 @@ bool can_handle(const HitSwap& swap, std::uintptr_t player) {
 }
 
 void attack_target(std::uintptr_t player) {
-    const std::uintptr_t actor = sdk::actor::actor_of(player, state.target);
+    const std::uintptr_t actor = sdk::actor::actor_of(sdk::Actor::from_address(player), state.target).address();
     float position[3]{};
     if (actor == 0 ||
         !sdk::entity::read_floats(sdk::entity::find_component(actor, kStateVector, kStateVectorSize), position, 3)) {
@@ -231,7 +231,7 @@ void start_swap(std::uintptr_t player, int slot) {
 // the click (ours or the autoclicker's) about to hit; false cancels it so the swapped weapon hits instead
 bool on_attack(std::uintptr_t, std::uintptr_t target) {
     const HitSwap* swap = module();
-    const std::uintptr_t player = sdk::actor::local_player();
+    const std::uintptr_t player = sdk::actor::local_player().address();
     if (swap == nullptr || player == 0 || state.swap_active || !can_handle(*swap, player) ||
         sdk::actor::has_flag(player, sdk::actor::flag::using_item) || target == 0) {
         return true;
@@ -291,7 +291,7 @@ void game_tick(const HitSwap& swap, std::uintptr_t player) {
     if (state.swap_attack_pending && state.swap_active) {
         if (state.spear_swap) {
             sdk::actor::HeldItem held;
-            if (can_handle(swap, player) && sdk::actor::actor_of(player, state.target) != 0 &&
+            if (can_handle(swap, player) && sdk::actor::actor_of(sdk::Actor::from_address(player), state.target).address() != 0 &&
                 sdk::actor::held_item(player, held) && held.name.ends_with("_spear")) {
                 platform::input::send(platform::input::Action::attack, false);
                 platform::input::send(platform::input::Action::attack, true);
@@ -330,9 +330,10 @@ void game_tick(const HitSwap& swap, std::uintptr_t player) {
     }
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     const HitSwap* swap = module();
-    if (player == 0) {
+    if (!local_player_ref) {
         return;
     }
     // turned off mid swap: the original slot goes back from the game thread
@@ -361,7 +362,7 @@ void reset() {
     if (state.jab_down) {
         platform::input::send(platform::input::Action::attack, false);
     }
-    const std::uintptr_t player = sdk::actor::local_player();
+    const std::uintptr_t player = sdk::actor::local_player().address();
     if (player != 0 && state.original_slot != -1) {
         sdk::actor::select_slot(player, state.original_slot);
     }

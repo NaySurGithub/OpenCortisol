@@ -61,7 +61,7 @@ bool on_render(std::uintptr_t view) {
         return true;
     }
     searched_at = now;
-    const std::uintptr_t client = sdk::actor::local_client();
+    const std::uintptr_t client = sdk::actor::local_client().address();
     std::uintptr_t control = 0;
     if (client == 0 || !read(client + 0x8, control) || control == 0) {
         return true;
@@ -83,7 +83,7 @@ bool on_render(std::uintptr_t view) {
 }
 
 // game thread: one queued line out per update, through the chat box's own plain text path
-void on_turn(std::uintptr_t, float*) {
+void on_turn(sdk::LocalPlayer, float*) {
     std::string line;
     {
         std::lock_guard lock(queue_mutex);
@@ -92,7 +92,7 @@ void on_turn(std::uintptr_t, float*) {
             return;
         }
         wanted = true;
-        const std::uintptr_t client = sdk::actor::local_client();
+        const std::uintptr_t client = sdk::actor::local_client().address();
         std::uintptr_t control = 0;
         const std::uintptr_t found = model.load();
         if (found == 0) {

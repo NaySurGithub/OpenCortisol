@@ -92,7 +92,8 @@ void stop() {
     active = false;
 }
 
-void on_turn(std::uintptr_t player, float* delta) {
+void on_turn(sdk::LocalPlayer local_player_ref, float* delta) {
+    const auto player = local_player_ref.address();
     const Freelook* freelook = module();
     const bool looking = freelook != nullptr && player != 0 && freelook->looking();
     if (!looking) {

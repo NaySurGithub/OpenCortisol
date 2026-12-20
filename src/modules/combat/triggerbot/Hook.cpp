@@ -226,7 +226,7 @@ void handle_press(const Triggerbot& bot, std::uintptr_t player) {
 
 void tick() {
     auto* bot = client::feature::Manager::instance().find<Triggerbot>();
-    const std::uintptr_t player = sdk::actor::local_player();
+    const std::uintptr_t player = sdk::actor::local_player().address();
     if (bot == nullptr || !bot->is_enabled() || player == 0 || rendering::is_menu_visible() ||
         !rendering::is_game_cursor_locked()) {
         release();

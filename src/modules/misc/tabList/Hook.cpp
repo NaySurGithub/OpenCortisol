@@ -22,11 +22,11 @@ constexpr auto kRefresh = std::chrono::milliseconds(250);
 Clock::time_point read_at{};
 
 // the list belongs to the game thread's packet handler, so it's copied out here and drawn from the copy
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(sdk::LocalPlayer player, float*) {
     auto* tab_list = client::feature::Manager::instance().find<TabList>();
     const auto now = Clock::now();
     if (tab_list == nullptr || !tab_list->is_enabled() || !platform::input::held(platform::input::Action::tab) ||
-        player == 0) {
+        !player) {
         read_at = {};
         return;
     }
@@ -36,7 +36,7 @@ void on_turn(std::uintptr_t player, float*) {
     read_at = now;
     std::vector<sdk::world::PlayerEntry> players = sdk::world::player_list(player);
     if (players.empty() && sdk::world::world_kind(player) == sdk::world::WorldKind::local) {
-        auto name = sdk::actor::name_tag(player);
+        auto name = sdk::actor::name_tag(sdk::as_actor(player));
         players.push_back({name.empty() ? "Local Player" : std::move(name)});
     }
     // java's order with no teams: by name, case sensitive

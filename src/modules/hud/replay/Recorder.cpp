@@ -325,7 +325,7 @@ Actor pose(std::uintptr_t player, std::uint32_t identifier, std::uint32_t id, Ac
     const auto height = view.high[1] - view.low[1];
     constexpr auto kLocalTint = 0xFFD8B16BU;
     std::int64_t unique = 0;
-    (void)entity::read_bytes(entity::find_component(view.actor, kUniqueId, sizeof(unique)), &unique, sizeof(unique));
+    (void)entity::read_bytes(entity::find_component(view.actor.address(), kUniqueId, sizeof(unique)), &unique, sizeof(unique));
     Actor sample{id,
                  kind,
                  {static_cast<float>(view.x), static_cast<float>(view.y), static_cast<float>(view.z)},
@@ -338,9 +338,9 @@ Actor pose(std::uintptr_t player, std::uint32_t identifier, std::uint32_t id, Ac
                  view.sneaking,
                  runtime,
                  unique,
-                 engine::abi::read_string(view.actor + layout::NameTag::ActorIdentifier, kMaxResourceName)};
+                 engine::abi::read_string(view.actor.address() + layout::NameTag::ActorIdentifier, kMaxResourceName)};
     if (kind == ActorKind::item) {
-        sample.main_hand = equipment_item(view.actor + layout::ItemActor::Stack);
+        sample.main_hand = equipment_item(view.actor.address() + layout::ItemActor::Stack);
     } else {
         sample.main_hand = equipment_item(targeting::hand_stack(player, identifier, 0));
         sample.off_hand = equipment_item(targeting::hand_stack(player, identifier, 1));
@@ -370,15 +370,15 @@ void nearby(std::uintptr_t player, Frame& frame, Vec3 origin) {
     });
     for (std::size_t index = 0; index < limit && frame.actors.size() < kMaxActors; ++index) {
         const auto id = nearest[index].second.identifier;
-        const auto remote = actor::actor_of(player, id);
+        const auto remote = actor::actor_of(engine::sdk::Actor::from_address(player), id);
         actor::View view;
-        if (!remote || remote == player || !actor::read_view(remote, view))
+        if (!remote || remote.address() == player || !actor::read_view(remote, view))
             continue;
-        const auto runtime = runtime_id(remote);
+        const auto runtime = runtime_id(remote.address());
         if (runtime && engine::sdk::network::is_fake_player(runtime))
             continue;
-        const auto kind = entity::has_component(remote, kItem) ? ActorKind::item
-            : entity::has_component(remote, kPlayer)           ? ActorKind::player
+        const auto kind = entity::has_component(remote.address(), kItem) ? ActorKind::item
+            : entity::has_component(remote.address(), kPlayer)           ? ActorKind::player
                                                                : ActorKind::creature;
         frame.actors.push_back(pose(player, id, id + 1, kind, view, runtime));
     }
@@ -423,13 +423,14 @@ Time sample_clock(Clock::time_point now) {
     std::lock_guard footage_lock(footage_clock_mutex);
     if (footage_clock.session != record.session)
         footage_clock = {.session = record.session, .updated = now};
-    footage_clock.client = actor::local_client();
+    footage_clock.client = actor::local_client().address();
     footage_clock.renderer = level_renderer(footage_clock.client);
     alive.store(true, std::memory_order_relaxed);
     return footage_clock.advance(now);
 }
 
-void on_turn(std::uintptr_t player, float*) {
+void on_turn(engine::sdk::LocalPlayer local_player_ref, float*) {
+    const auto player = local_player_ref.address();
     if (!enabled.load(std::memory_order_relaxed))
         return;
     if (!player || studio_visible()) {
@@ -444,7 +445,7 @@ void on_turn(std::uintptr_t player, float*) {
     actor::View view;
     const auto region = world::player_region(player);
     const auto registry = entity::registry_of(player);
-    if (!region || !registry || !actor::read_view(player, view) || std::abs(view.x) >= 32000000 ||
+    if (!region || !registry || !actor::read_view(engine::sdk::as_actor(local_player_ref), view) || std::abs(view.x) >= 32000000 ||
         std::abs(view.z) >= 32000000 || std::abs(view.y) >= 8190 || !std::isfinite(view.x) || !std::isfinite(view.y) ||
         !std::isfinite(view.z)) {
         pause_clock();

@@ -283,7 +283,7 @@ void stop_breaking() {
 void tick() {
     AutoClicker* clicker = module();
     auto* right = client::feature::Manager::instance().find<client::feature::impl::combat::RightClicker>();
-    const std::uintptr_t player = sdk::actor::local_player();
+    const std::uintptr_t player = sdk::actor::local_player().address();
     const bool in_game = player != 0 && !rendering::is_menu_visible() && rendering::is_game_cursor_locked();
     game_ready = in_game;
     if (right != nullptr && right->is_enabled() && in_game) {
@@ -352,7 +352,7 @@ void tick() {
     }
 }
 
-void apply_jitter(std::uintptr_t player, float* delta_in) {
+void apply_jitter(sdk::LocalPlayer local_player_ref, float* delta_in) {
     auto* delta = delta_in;
     if (delta == nullptr || !game_ready) {
         return;
