@@ -14,6 +14,8 @@
 #include "engine/sdk/actor/NameTag.hpp"
 #include "engine/math/Angle.hpp"
 #include "engine/sdk/network/FakePlayer.hpp"
+#include "engine/sdk/world/PlayerList.hpp"
+#include "engine/sdk/world/Session.hpp"
 
 #include <array>
 #include <atomic>
@@ -49,6 +51,7 @@ struct FakePose {
     std::array<float, 3> position{};
     float pitch = 0.0F;
     float yaw = 0.0F;
+    float height = 0.0F;
 };
 
 struct FakeState {
@@ -69,7 +72,7 @@ bool active() {
     return blink != nullptr && blink->is_enabled() && sdk::actor::local_player() != 0;
 }
 
-bool feet(std::uintptr_t player, std::array<float, 3>& out, float& yaw) {
+bool feet(std::uintptr_t player, std::array<float, 3>& out, float& yaw, float* height = nullptr) {
     float box[6]{};
     float rotation[2]{};
     if (!sdk::entity::read_floats(sdk::entity::find_component(player, kShape, kShapeSize), box, 6) ||
@@ -79,6 +82,9 @@ bool feet(std::uintptr_t player, std::array<float, 3>& out, float& yaw) {
     }
     out = {(box[0] + box[3]) * 0.5F, box[1], (box[2] + box[5]) * 0.5F};
     yaw = rotation[1];
+    if (height != nullptr) {
+        *height = box[4] - box[1];
+    }
     return true;
 }
 
@@ -152,8 +158,11 @@ bool on_send(const packet_send::Outgoing& packet) {
 
 // The fake is a local actor. Keep its lifetime on the client thread, outside packet serialization.
 void on_turn(std::uintptr_t player, float*) {
-    const Blink* blink = module();
+    Blink* blink = module();
     if (player == 0 || blink == nullptr || !blink->is_enabled() || !blink->spawn_fake()) {
+        if (blink != nullptr && fake.player != 0) {
+            blink->clear_local_fake();
+        }
         fake = {};
         sdk::network::remove_fake_player();
         return;
@@ -163,7 +172,7 @@ void on_turn(std::uintptr_t player, float*) {
     const auto refresh = fake_refresh.load(std::memory_order_relaxed);
     if (fake.player != player || fake.refresh != refresh) {
         FakePose pose;
-        if (!feet(player, pose.position, pose.yaw) ||
+        if (!feet(player, pose.position, pose.yaw, &pose.height) ||
             !sdk::entity::read_floats(sdk::entity::find_component(player, kActorRotation, kActorRotationSize),
                                       &pose.pitch, 1)) {
             return;
@@ -172,7 +181,22 @@ void on_turn(std::uintptr_t player, float*) {
     }
     if (fake.pending && now >= fake.retry_at) {
         const auto& pose = *fake.pending;
-        if (sdk::network::spawn_fake_player(sdk::actor::name_tag(player), pose.position, pose.pitch, pose.yaw)) {
+        const std::string name = sdk::actor::name_tag(player);
+        if (sdk::world::world_kind(player) == sdk::world::WorldKind::local) {
+            const auto entries = sdk::world::player_list(player, true);
+            std::shared_ptr<const sdk::world::PlayerSkin> skin;
+            for (const auto& entry : entries) {
+                if (entry.name == name || entries.size() == 1) {
+                    skin = entry.skin;
+                    break;
+                }
+            }
+            const float height = std::isfinite(pose.height) && pose.height > 0.0F && pose.height < 3.0F
+                ? pose.height : 1.8F;
+            blink->show_local_fake(player, pose.position, height, pose.pitch, pose.yaw, std::move(skin));
+            fake.pending.reset();
+        } else if (sdk::network::spawn_fake_player(name, pose.position, pose.pitch, pose.yaw)) {
+            blink->clear_local_fake();
             fake.pending.reset();
         } else {
             fake.retry_at = now + kFakeRetry;

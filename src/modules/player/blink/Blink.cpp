@@ -1,10 +1,15 @@
 #include "modules/player/blink/Blink.hpp"
 
 #include "modules/Manager.hpp"
+#include "engine/sdk/actor/Local.hpp"
+#include "engine/sdk/world/PlayerList.hpp"
 #include "rendering/Overlay.hpp"
 #include "rendering/world/View.hpp"
+#include "rendering/world/HumanoidRender.hpp"
 
 #include <imgui.h>
+
+#include <utility>
 
 namespace cortisol::client::feature::impl::player {
 namespace {
@@ -39,12 +44,28 @@ void Blink::publish(int choked, std::vector<std::array<float, 3>> trail) {
     trail_ = std::move(trail);
 }
 
+void Blink::show_local_fake(std::uintptr_t owner, const std::array<float, 3>& feet, float height, float pitch, float yaw,
+                           std::shared_ptr<const engine::sdk::world::PlayerSkin> skin) {
+    std::lock_guard lock(mutex_);
+    rendering::world::humanoid::Pose pose;
+    pose.body_yaw = pose.head_yaw = yaw;
+    pose.pitch = pitch;
+    pose.slim = skin != nullptr && skin->slim;
+    local_fake_ = LocalFake{owner, feet, height, pose, std::move(skin)};
+}
+
+void Blink::clear_local_fake() {
+    std::lock_guard lock(mutex_);
+    local_fake_.reset();
+}
+
 void Blink::on_enable() {
     publish(0, {});
 }
 
 void Blink::on_disable() {
     publish(0, {});
+    clear_local_fake();
 }
 
 void Blink::render() {
@@ -53,6 +74,10 @@ void Blink::render() {
     }
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
     std::lock_guard lock(mutex_);
+    if (spawn_fake() && local_fake_ && local_fake_->owner == engine::sdk::actor::local_player()) {
+        rendering::world::humanoid::draw_preview(local_fake_->pose, local_fake_->feet.data(), local_fake_->height,
+                                                 local_fake_->skin.get());
+    }
     if (breadcrumbs()) {
         // flat 0.2 squares on the ground, the first one yellow
         for (std::size_t index = 0; index < trail_.size(); ++index) {

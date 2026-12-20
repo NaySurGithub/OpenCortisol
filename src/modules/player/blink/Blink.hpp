@@ -4,11 +4,18 @@
 #include "modules/setting/Boolean.hpp"
 #include "modules/setting/Mode.hpp"
 #include "modules/setting/Number.hpp"
+#include "rendering/world/Humanoid.hpp"
 
 #include <array>
 #include <atomic>
+#include <memory>
 #include <mutex>
+#include <optional>
 #include <vector>
+
+namespace cortisol::engine::sdk::world {
+struct PlayerSkin;
+}
 
 namespace cortisol::client::feature::impl::player {
 
@@ -37,6 +44,9 @@ public:
 
     // the hook publishes how many packets it holds and the breadcrumb trail it laid
     void publish(int choked, std::vector<std::array<float, 3>> trail);
+    void show_local_fake(std::uintptr_t owner, const std::array<float, 3>& feet, float height, float pitch, float yaw,
+                         std::shared_ptr<const engine::sdk::world::PlayerSkin> skin);
+    void clear_local_fake();
 
 protected:
     void on_enable() override;
@@ -52,6 +62,14 @@ private:
     std::atomic<int> choked_{0};
     mutable std::mutex mutex_;
     std::vector<std::array<float, 3>> trail_;
+    struct LocalFake {
+        std::uintptr_t owner;
+        std::array<float, 3> feet;
+        float height;
+        rendering::world::humanoid::Pose pose;
+        std::shared_ptr<const engine::sdk::world::PlayerSkin> skin;
+    };
+    std::optional<LocalFake> local_fake_;
 };
 
 }
